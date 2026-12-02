@@ -26,7 +26,7 @@ var byKey = {}, byIdx = {}; // byIdx: plugin index -> [Live parameters] (an LFO 
 for (var i = 0; i < SKIN_PARAMS.length; i++) {
 	var sp = SKIN_PARAMS[i];
 	byKey[sp.key] = sp;
-	(byIdx[sp.idx] = byIdx[sp.idx] || []).push(sp);
+	if (sp.idx !== null) (byIdx[sp.idx] = byIdx[sp.idx] || []).push(sp); // the Morph button isn't a plugin value
 }
 var values = {};       // key -> shown value (menu index, or raw + offset)
 var nParams = 0, blockSize = 0;
@@ -54,17 +54,19 @@ function liveToRaw(p) {
 	if (p.role === "on") return v ? 1 + (values[p.mate] || 0) : 0;
 	if (p.role === "div") return values[p.mate] ? 1 + v : null;
 	if (p.order) return p.order[v];
+	if (p.items) return v + p.min;        // menu index 0 = the lowest raw value (trigger notes start at 23)
 	return v - p.off;
 }
 function rawToLive(p, raw) {
 	if (p.role === "on" || p.role === "tog") return raw > 0 ? 1 : 0;
 	if (p.role === "div") return raw > 0 ? raw - 1 : null; // off: keep the division
 	if (p.order) { var k = p.order.indexOf(raw); return k < 0 ? null : k; }
+	if (p.items) return raw - p.min;
 	return raw + p.off;
 }
 
 // Device button too: read every slot A value from the plugin into the parameters.
-function readall() { for (var i = 0; i < SKIN_PARAMS.length; i++) outlet(OUT_VST, "get", SKIN_PARAMS[i].idx); }
+function readall() { for (var i = 0; i < SKIN_PARAMS.length; i++) if (SKIN_PARAMS[i].idx !== null) outlet(OUT_VST, "get", SKIN_PARAMS[i].idx); }
 
 // [live.numbox] / [live.menu] -> [prepend pv key]: Push, automation, a Set or
 // preset load, or a click on the device.
@@ -74,6 +76,7 @@ function pv(key, v) {
 	v = Math.round(v);
 	if (values[key] === v) return;
 	values[key] = v;
+	if (p.role === "morph") { setMorph(v > 0); return; }
 	var raw = liveToRaw(p);
 	if (raw !== null && raw !== undefined) outlet(OUT_VST, p.idx, toNorm(p, raw));
 	screenDirty();
@@ -111,7 +114,32 @@ function blocksize(n) { blockSize = n | 0; log("plugin runs in " + blockSize + "
 var bankFixed = {};
 var verifyTask = new Task(function () { P.getnamed("banks").message("getcount"); }, this);
 function ensureBanks() { bankFixed = {}; verifyTask.schedule(1000); }
-function bankNames(bk) { var a = []; for (var s = 0; s < 8; s++) a.push(bk.items[s] === undefined ? "-" : bk.items[s]); return a; }
+function bankNames(bk) {
+	var src = morphOn && bk.morph ? bk.morph : bk.items, a = [];
+	for (var s = 0; s < 8; s++) a.push(src[s] === undefined ? "-" : src[s]);
+	return a;
+}
+
+// ---------- Morph: upper button 8 switches the encoders to the morph amounts ----------
+// Same bank names, only the encoder slots change (re-edited in place); the
+// bank buttons stay. Banks without morph amounts are left alone.
+var morphOn = false;
+function setMorph(on) {
+	if (on === morphOn) return;
+	morphOn = on;
+	var b = P.getnamed("banks");
+	for (var i = 0; i < SKIN_BANKS.length; i++) {
+		var bk = SKIN_BANKS[i];
+		if (!bk.morph) continue;
+		var want = bankNames(bk), msg = ["edit", i, bk.name];
+		for (var t = 0; t < 8; t++) msg.push(t, want[t]);
+		b.message.apply(b, msg);
+	}
+	log("morph " + (on ? "on: encoders edit the morph amounts" : "off"));
+	bankFixed = {};
+	for (var k = 0; k < SKIN_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
+	screenDirty();
+}
 function banks() {
 	var a = arrayfromargs(arguments), b = P.getnamed("banks");
 	if (a[0] === "parameters") { checkBank(a[1] | 0, a.slice(2).map(String)); return; }
@@ -160,6 +188,7 @@ function rv(key, d) {
 	if (!p || v === undefined) return d;
 	if (p.role) return v;                 // sync on (0/1), clock division (0–6), toggle
 	if (p.order) return p.order[v] - p.min;
+	if (p.items) return v;
 	return v - p.off - p.min;
 }
 function val(key) { return rv(key, 64); }

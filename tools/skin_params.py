@@ -32,6 +32,44 @@ LISTS = {
     "OctaveShift": ["-2", "-1", "0", "+1", "+2"],
     "Lfo2Dest": ["Arp Down", "Arp Up", "Arp Up/Dn", "Amp", "Osc 1+2", "Arp Random", "Arp Echo", "Filter", "Arp 9"],
 }
+# MIDI controls (performance settings for slot A)
+_SRC = (ROOT / "maps/source_parameterDescriptions_n2x.json").read_text()
+import re as _re
+NOTES = _re.findall(r'"([A-G]#?-?\d)"', _SRC[_SRC.index('"noteNumber":'):])[:128]
+assert len(NOTES) == 128 and NOTES[0] == "C-2" and NOTES[127] == "G8", NOTES[:3]
+CHANNELS = [str(c) for c in range(1, 17)]
+AMOUNT_7 = ["Off", "1", "2", "3", "4", "5", "6", "7"]
+CTL_DEST = ["LFO1 Amt", "LFO2 Amt", "Cutoff", "FM Amount", "Osc2 Pitch"]  # gearmulator's channelPressureDest
+LISTS.update({
+    "PerfChannelPressureAmountA": AMOUNT_7, "PerfExpressionPedalAmountA": AMOUNT_7,
+    "PerfChannelPressureDestA": CTL_DEST, "PerfExpressionPedalDestA": CTL_DEST,
+    "PerfFilterEnvTriggerA": OFF_ON, "PerfAmpEnvTriggerA": OFF_ON, "PerfMorfTriggerA": OFF_ON,
+    "PerfKeyboardSplit": OFF_ON,
+    "PerfFilterEnvTriggerMidiChannelA": CHANNELS, "PerfAmpEnvTriggerMidiChannelA": CHANNELS,
+    "PerfMorfTriggerMidiChannelA": CHANNELS,
+    # menu index i = raw min + i (trigger notes start at 23)
+    "PerfFilterEnvTriggerNoteNumberA": NOTES[23:], "PerfAmpEnvTriggerNoteNumberA": NOTES[23:],
+    "PerfMorfTriggerNoteNumberA": NOTES[23:], "PerfSplitPoint": NOTES,
+})
+
+# Morph: each knob with a morph amount (gearmulator "<name>Sens", -128..127)
+# gets a Live parameter named in MORPH_NAME. Every bank with any of them has a
+# "Morph" bank button on upper button 8; while it's on, the device re-edits
+# the banks so each encoder edits its knob's morph amount ("-" if none).
+MORPH_BUTTON = "Morph"
+# Push cuts long names: morph amounts are "M " + a short knob name, at most 12
+# characters (names of up to 12 characters show in full)
+MORPH_NAME = {
+    "O2Pitch": "M Osc2 Pitch", "O2PitchFine": "M Osc2 Fine", "FmDepth": "M FM Amount", "PW": "M PulseWidth",
+    "Mix": "M Osc Mix", "Cutoff": "M Cutoff", "Resonance": "M Resonance", "FilterEnvAmount": "M F Amt",
+    "FilterEnvA": "M F Att", "FilterEnvD": "M F Dec", "FilterEnvS": "M F Sus", "FilterEnvR": "M F Rel",
+    "AmpEnvA": "M A Att", "AmpEnvD": "M A Dec", "AmpEnvS": "M A Sus", "AmpEnvR": "M A Rel",
+    "ModEnvA": "M MEnv Att", "ModEnvD": "M MEnv Dec", "ModEnvLevel": "M MEnv Amt",
+    "Lfo1Rate": "M LFO1 Rate", "Lfo1Level": "M LFO1 Amt", "Lfo2Rate": "M LFO2 Rate", "ArpRange": "M Arp Range",
+    "Portamento": "M Glide", "Gain": "M Gain",
+}
+assert all(len(n) <= 12 for n in MORPH_NAME.values())
+
 # menu order differs from the plugin's value order: menu entry i = raw value ORDER[i]
 # (LFO 2 dest: the arp modes first, then the LFO destinations; 6 Echo and 8 are
 # in the panel's ARP section)
@@ -49,8 +87,9 @@ OFFSET = {"O2Pitch": -60, "O2PitchFine": -64, "Mix": -64, "ModEnvLevel": -64}
 
 # banks: one panel section per bank, never mixed. A section with more than 8
 # encoder controls continues in its own "… Other" bank.
-# (bank name, [(gearmulator name, Live name) on encoders 1–8],
-#             [(gearmulator name, Live name) on upper display buttons 2–8])
+# (bank name, [(gearmulator name, Live name) on encoders 1–8, None = empty],
+#             [(gearmulator name, Live name) on upper display buttons 2–7, None = empty])
+# Upper button 8 is the Morph button in banks that have morph amounts.
 # Controls with exactly two values (off/on) go on the upper display buttons as
 # Push's own bank buttons (stored with the bank like Ableton's Looplet does):
 # Push shows them with a check mark and toggles them itself. Button 1 is
@@ -61,12 +100,12 @@ BANKS = [
                      ("Mix", "Osc Mix")],
                     [("Sync", "Osc Sync"), ("RingMod", "Ring Mod"), ("O2Keytrack", "Osc2 KbdTrk")]),
     ("Filter", [("Cutoff", "Cutoff"), ("Resonance", "Resonance"), ("FilterType", "Filt Type"),
-                ("FilterEnvAmount", "FEnv Amount"), ("FilterKeytrack", "Key Track")],
+                ("FilterEnvAmount", "F Amount"), ("FilterKeytrack", "Key Track")],
                [("FilterVelocity", "Velocity"), ("Distortion", "Distortion")]),
-    ("Filter Env", [("FilterEnvA", "FEnv Attack"), ("FilterEnvD", "FEnv Decay"), ("FilterEnvS", "FEnv Sustain"),
-                    ("FilterEnvR", "FEnv Release")], []),
-    ("Amp Env", [("AmpEnvA", "AEnv Attack"), ("AmpEnvD", "AEnv Decay"), ("AmpEnvS", "AEnv Sustain"),
-                 ("AmpEnvR", "AEnv Release")], []),
+    ("Filter Env", [("FilterEnvA", "F Attack"), ("FilterEnvD", "F Decay"), ("FilterEnvS", "F Sustain"),
+                    ("FilterEnvR", "F Release")], []),
+    ("Amp Env", [("AmpEnvA", "A Attack"), ("AmpEnvD", "A Decay"), ("AmpEnvS", "A Sustain"),
+                 ("AmpEnvR", "A Release")], []),
     ("Mod Env", [("ModEnvA", "MEnv Attack"), ("ModEnvD", "MEnv Decay"), ("ModEnvLevel", "MEnv Amount"),
                  ("ModEnvDest", "MEnv Dest")], []),
     ("LFO 1", [("Lfo1Rate", "LFO1 Rate"), ("PerfLfo1SyncA/div", "LFO1 Clock"), ("Lfo1Level", "LFO1 Amount"),
@@ -78,50 +117,102 @@ BANKS = [
     # buttons sit above encoders: button 2 Auto over Glide, button 3 Unison over Unison Detune
     ("Voice", [("VoiceMode", "Voice Mode"), ("Portamento", "Glide"), ("PerfUnisonDetune", "Unison Detune")],
               [("Auto/tog", "Auto Glide"), ("Unison", "Unison")]),
-    ("Keyboard", [("OctaveShift", "Octave"), ("ModWheelDest", "Wheel Dest"), ("PerfBendRange", "Bend Range")], []),
+    ("Keyboard", [("OctaveShift", "Octave"), ("ModWheelDest", "Wheel Dest"), ("PerfBendRange", "Bend Range"),
+                  ("PerfSplitPoint", "Split Point")],
+                 [None, None, ("PerfKeyboardSplit", "Split")]),
+    ("Pressure / Pedal", [("PerfChannelPressureAmountA", "Prs Amount"), ("PerfChannelPressureDestA", "Prs Dest"),
+                          ("PerfExpressionPedalAmountA", "Pedal Amount"), ("PerfExpressionPedalDestA", "Pedal Dest")], []),
+    # each trigger's on/off sits above its MIDI channel; encoder 1 stays empty (button 1 is Back)
+    ("Triggers", [None, ("PerfFilterEnvTriggerMidiChannelA", "F Trg Ch"),
+                  ("PerfFilterEnvTriggerNoteNumberA", "F Trg Note"),
+                  ("PerfAmpEnvTriggerMidiChannelA", "A Trg Ch"), ("PerfAmpEnvTriggerNoteNumberA", "A Trg Note"),
+                  ("PerfMorfTriggerMidiChannelA", "Morph Trg Ch"), ("PerfMorfTriggerNoteNumberA", "Morph Trg Note")],
+                 [("PerfFilterEnvTriggerA", "F Trig"), None, ("PerfAmpEnvTriggerA", "A Trig"), None,
+                  ("PerfMorfTriggerA", "Morph Trig")]),
     ("Output", [("Gain", "Gain"), ("PerfMasterTune", "Master Tune")], []),
 ]
 
 
 def load():
     meta = {p["name"]: p for p in json.loads((ROOT / "maps/n2x_params.json").read_text())["params"]}
-    vidx = {}
+    vidx, vname = {}, {}
     for line in (ROOT / "maps/vst_params_n2x.tsv").read_text().splitlines()[1:]:
         i, name = line.split("\t")[:2]
         vidx[name.strip()] = int(i)
-    params, banks = [], []
+        vname[int(i)] = name.strip()
+
+    def vst_index(base):
+        if "A " + base in vidx:
+            return vidx["A " + base]
+        if base in vidx:
+            return vidx[base]
+        # performance settings: vst~ index = gearmulator index + 9 (checked against VST_NAME)
+        i = meta[base]["index"] + 9
+        assert meta[base]["index"] >= 268, base
+        if base in VST_NAME:
+            assert vname[i] == VST_NAME[base], (base, vname[i])
+        return i
+
+    params, banks, byname = [], [], {}
+
+    def add(gname, live):
+        base, _, role = gname.partition("/")
+        m = meta[base]
+        key = base + ("_" + role if role else "")
+        p = {"key": key, "live": live, "varname": "p_" + key, "idx": vst_index(base),
+             "min": m["min"], "max": m["max"], "off": OFFSET.get(base, 0)}
+        if role == "tog":  # on/off LED on the panel though the value range is wider: on = 1
+            p["role"], p["items"] = role, OFF_ON
+        elif role:  # LFO clock sync, see SYNC_DIVS
+            assert m["max"] - m["min"] == len(SYNC_DIVS), base
+            p["role"], p["mate"] = role, base + ("_div" if role == "on" else "_on")
+            p["items"] = OFF_ON if role == "on" else SYNC_DIVS
+        elif base in LISTS:
+            order = ORDER.get(base, list(range(len(LISTS[base]))))
+            assert sorted(order) == list(range(m["max"] - m["min"] + 1)), base
+            p["items"] = [LISTS[base][r] for r in order]
+            if base in ORDER:
+                p["order"] = order
+        params.append(p)
+        byname[live] = p
+        return p
+
+    morph_button = {"key": "MorphEdit", "live": MORPH_BUTTON, "varname": "p_MorphEdit", "idx": None,
+                    "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "morph"}
+    params.append(morph_button)
     for bname, items, buttons in BANKS:
-        assert len(items) <= 8 and len(buttons) <= 7, bname  # button 1 is Push's Back
-        keys = []
-        for gname, live in items + buttons:
-            base, _, role = gname.partition("/")
-            m = meta[base]
-            key = base + ("_" + role if role else "")
-            p = {"key": key, "live": live, "varname": "p_" + key,
-                 "idx": vidx.get(VST_NAME.get(base), vidx.get("A " + base, vidx.get(base))),
-                 "min": m["min"], "max": m["max"], "off": OFFSET.get(base, 0)}
-            if role == "tog":  # on/off LED on the panel though the value range is wider: on = 1
-                p["role"], p["items"] = role, OFF_ON
-            elif role:  # LFO clock sync, see SYNC_DIVS
-                assert m["max"] - m["min"] == len(SYNC_DIVS), base
-                p["role"], p["mate"] = role, base + ("_div" if role == "on" else "_on")
-                p["items"] = OFF_ON if role == "on" else SYNC_DIVS
-            elif base in LISTS:
-                order = ORDER.get(base, list(range(len(LISTS[base]))))
-                assert sorted(order) == list(range(m["max"] - m["min"] + 1)), base
-                p["items"] = [LISTS[base][r] for r in order]
-                if base in ORDER:
-                    p["order"] = order
-            assert p["idx"] is not None, gname
-            params.append(p)
-            keys.append(key)
-        for gname, _ in buttons:
-            p = next(x for x in params if x["live"] == _)
-            assert len(p.get("items") or []) == 2, f"{gname}: a bank button needs exactly two values"
-        banks.append({"name": bname, "keys": keys, "items": [live for _, live in items],
-                      "buttons": ["-"] + [live for _, live in buttons]})
+        assert len(items) <= 8 and len(buttons) <= 6, bname  # button 1 is Back, button 8 Morph
+        keys, enc, morph = [], [], []
+        for it in items:
+            if it is None:
+                enc.append("-"); morph.append("-")
+                continue
+            p = add(*it)
+            keys.append(p["key"]); enc.append(p["live"])
+            base = it[0].partition("/")[0]
+            if base + "Sens" in meta and not it[0].count("/"):
+                q = add(base + "Sens", MORPH_NAME[base])
+                keys.append(q["key"]); morph.append(q["live"])
+            else:
+                morph.append("-")
+        btn = ["-"]
+        for it in buttons:
+            if it is None:
+                btn.append("-")
+                continue
+            p = add(*it)
+            assert len(p.get("items") or []) == 2, f"{it[0]}: a bank button needs exactly two values"
+            keys.append(p["key"]); btn.append(p["live"])
+        has_morph = any(n != "-" for n in morph)
+        btn = (btn + ["-"] * 8)[:8]
+        if has_morph:
+            btn[7] = MORPH_BUTTON
+        banks.append({"name": bname, "keys": keys, "items": enc, "buttons": btn,
+                      "morph": morph if has_morph else None})
     names = [p["live"] for p in params]
     assert len(set(names)) == len(names), "Live parameter names must be unique"
+    sens = [p for p in params if p["key"].endswith("Sens")]
+    assert len(sens) == len([n for n in meta if n.endswith("Sens")]), "every morph amount is on Push"
     return params, banks
 
 

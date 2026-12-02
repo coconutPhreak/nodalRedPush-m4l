@@ -360,7 +360,7 @@ def build_skin():
            f"var SKIN_PARAMS = {json.dumps(params)};\n"
            f"var SKIN_BANKS = {json.dumps(banks)};\n")
     bundle(render, ["skin_render.js"])
-    p = Patch(name, INSTRUMENT, (1010, 169))
+    p = Patch(name, INSTRUMENT, (1290, 169))
     p.banks = banks  # stored in the device file: Live loads them with the device
 
     # MIDI in -> vst~, as in the vst~ test (channel 1, no poly pressure / program change)
@@ -411,28 +411,28 @@ def build_skin():
     p.wire("draw", 0, "lpush", 0)
     p.obj("vs_obj", "live.object", [800, 240, 70, 22], 2, 1, varname="vs_obj")
 
-    # name label + value box, in bank order, 8 per row (banks can be shorter than 8)
+    # name label + value box, in bank order, 12 per row (91 parameters in 8 rows)
     p.comment("title", "Nodal Red Push Skin · slot A", [30, 330, 200, 20], [8, 2, 300, 16], fontsize=10.0)
-    order = [k for b in banks for k in b["keys"]]
+    order = ["MorphEdit"] + [k for b in banks for k in b["keys"]]
     for n, key in enumerate(order):
             q = next(x for x in params if x["key"] == key)
-            r, c = divmod(n, 8)
-            x, y = 8 + c * 108, 20 + r * 21
+            r, c = divmod(n, 12)
+            x, y = 8 + c * 96, 20 + r * 18
             vid = q["varname"]
             px, py = 30 + n * 64, 400 + (n % 2) * 60
-            p.comment(vid + "_c", q["live"], [px, py, 62, 18], [x, y + 2, 60, 16], fontsize=9.0)
-            p.live_param(vid, q["live"], [px, py + 18, 60, 18], [x + 58, y, 46, 18], items=q.get("items"),
+            p.comment(vid + "_c", q["live"], [px, py, 62, 18], [x, y + 1, 56, 16], fontsize=8.0)
+            p.live_param(vid, q["live"], [px, py + 18, 60, 18], [x + 56, y, 38, 16], items=q.get("items"),
                          lo=q["min"] + q["off"], hi=q["max"] + q["off"], initial=None)
             pre = "pre_" + key
             p.obj(pre, f"prepend pv {key}", [px, py + 40, 62, 22], 1, 1)
             p.wire(vid, 0, pre, 0)
             p.wire(pre, 0, "js", 0)
-    p.message("b_open", "open", [900, 400, 40, 22], [880, 20, 110, 20])
+    p.message("b_open", "open", [900, 400, 40, 22], [1170, 20, 110, 20])
     p.wire("b_open", 0, "to_vst", 0)
     p.comment("b_open_c", "Open editor", [900, 425, 80, 20])
     for n, (bid, msg, label) in enumerate([("b_read", "readall", "Read plugin"), ("b_banks", "ensureBanks", "Reset banks"),
                                            ("b_rescan", "rescan", "Rescan Push")]):
-        p.message(bid, msg, [950 + n * 90, 400, 80, 22], [880, 44 + n * 24, 110, 20])
+        p.message(bid, msg, [950 + n * 90, 400, 80, 22], [1170, 44 + n * 24, 110, 20])
         p.wire(bid, 0, "js", 0)
         p.comment(bid + "_c", label, [950 + n * 90, 425, 80, 20])
     p.deps = [script, render]

@@ -174,14 +174,16 @@ Back.
 | Bank | Encoders | Upper buttons 2–4 |
 |---|---|---|
 | Oscillators | Osc1 Wave, Osc2 Wave, Osc2 Pitch, Osc2 Fine, FM Amount, Pulse Width, Osc Mix | Osc Sync, Ring Mod, Osc2 KbdTrk |
-| Filter | Cutoff, Resonance, Filt Type, FEnv Amount, Key Track | Velocity, Distortion |
+| Filter | Cutoff, Resonance, Filt Type, F Amount, Key Track | Velocity, Distortion |
 | Filter Env | Attack, Decay, Sustain, Release | |
 | Amp Env | Attack, Decay, Sustain, Release | |
 | Mod Env | Attack, Decay, Amount, Dest | |
 | LFO 1 | Rate, Clock, Amount, Wave, Dest | LFO1 Sync |
 | LFO 2 / Arp | Rate, Clock, Dest, Arp Range | LFO2 Sync |
 | Voice | Voice Mode, Glide, Unison Detune | Auto Glide (over Glide), Unison (over Unison Detune) |
-| Keyboard | Octave, Wheel Dest, Bend Range | |
+| Keyboard | Octave, Wheel Dest, Bend Range, Split Point | Split (over Split Point) |
+| Pressure / Pedal | Prs Amount, Prs Dest, Pedal Amount, Pedal Dest | |
+| Triggers | –, F Trg Ch, F Trg Note, A Trg Ch, A Trg Note, Morph Trg Ch, Morph Trg Note | F Trig, A Trig, Morph Trig (each over its channel) |
 | Output | Gain, Master Tune | |
 
 The screen draws no text (Push's own rows show the bank, names and values),
@@ -210,6 +212,14 @@ doesn't label. LFO2 Dest lists the arp modes first (Down, Up, Up/Dn, Random,
 Echo, 9: the panel's ARP section), then Amp, Osc 1+2, Filter. LFO1/LFO2 Sync
 (button) and Clock (2/1 … 1/16) together set the plugin's one LFO sync value
 (performance, slot A): Sync off sends Off, on sends the Clock division.
+**Morph.** The 25 morph amounts (gearmulator's `…Sens`, −128…+127: how far
+each knob moves when the morph source, e.g. the mod wheel with Wheel Dest =
+Morph or the Morph trigger, is fully on) are Live parameters named
+"M " + a short knob name ("M Cutoff", "M F Rel": Push cuts longer names). Upper button 8 is a **Morph** bank button in every bank that
+has them: while it's on, the device re-edits those banks so each encoder edits
+its own knob's morph amount (slots without one are empty); off restores the
+knobs. Bank names never change. The MIDI controls (pressure, pedal, triggers,
+split) are slot A / global performance settings.
 Auto Glide (the plugin's `Auto`, range 0–4) is an on/off LED on the panel:
 On sends 1, any value above 0 shows On.
 Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
@@ -220,7 +230,7 @@ Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
 ### Steps
 
 1. **Load.** Empty MIDI track, drag in `NodalRedPush.amxd`. Console:
-   `init: 50 parameters in 10 banks`, `plugin has 2459 parameters`,
+   `init: 91 parameters in 12 banks`, `plugin has 2459 parameters`,
    `banks set: Oscillators, …`, `plugin runs in 64-sample blocks`. The
    device's boxes show the plugin's current patch (compare with
    **Open editor**).
