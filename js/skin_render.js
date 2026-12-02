@@ -90,8 +90,12 @@ function drawOsc() {
 	if (t2) box(bx, TOP - PAD, half, BOT - TOP + 2 * PAD, accent, 0.14);
 	hline((TOP + BOT) / 2, ax, ax + half, DIM); hline((TOP + BOT) / 2, bx, bx + half, DIM);
 	var CYC = 2; // Osc 1 cycles shown; Osc 2 runs at its pitch ratio, reset each Osc 1 cycle when synced
+	// below 0 semitones the true ratio soon shows only a sliver of Osc 2, so the
+	// cycles shown shrink at a fifth of the rate: every step still changes the
+	// picture, and -60 shows one full cycle. 0 and up: the true ratio.
+	var cyc2 = semis < 0 ? CYC * Math.pow(2, 0.2 * semis / 12) : CYC * ratio;
 	function o2(t) {
-		var ph = sync ? (t * CYC - Math.floor(t * CYC)) * ratio : t * CYC * ratio;
+		var ph = sync ? (t * CYC - Math.floor(t * CYC)) * ratio : t * cyc2;
 		return wave(w2, ph, pw, Math.floor(ph));
 	}
 	function o1(t) { return wave(w1, t * CYC + fm * 0.25 * Math.sin(2 * Math.PI * t * CYC * ratio), pw, 0); }
