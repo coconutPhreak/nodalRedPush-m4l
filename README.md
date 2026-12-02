@@ -269,8 +269,11 @@ the screen). Long names must be unique, so B–D's are "B Cutoff", "C M F Rel",
 automation lanes and the banks use those. Global settings stay single: Unison Detune,
 Bend Range, Master Tune, Split, Split Point, and Patch, Load, Init, Morph.
 On the **Patches** bank, upper buttons 5–8 are **Slot A**–**Slot D** (also
-A B C D on the device, right column): one is lit at a time, and turning the
-lit one off turns it back on. Picking a slot re-edits every bank in place
+A B C D on the device, right column): one is lit at a time. Every other bank
+has the selected slot's button on upper button 7 ("Slot B", lit, next to
+Morph): pressing it moves to the next slot (A → B → C → D → A), so you can
+change slots without leaving the bank. Pressing the lit button on Patches
+does the same. Picking a slot re-edits every bank in place
 (encoders and buttons, `live.banks edit … @buttons …`) to that slot's
 parameters, with Morph on or off as it is; the device panel shows only that
 slot's boxes (all four sets are stacked, the others hidden) and its title

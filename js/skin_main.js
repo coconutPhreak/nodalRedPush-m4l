@@ -122,6 +122,7 @@ var verifyTask = new Task(function () { P.getnamed("banks").message("getcount");
 function ensureBanks() { bankFixed = {}; verifyTask.schedule(1000); }
 // bank slots are parameter keys (slot A's); nameOf gives the selected slot's Live name
 function nameOf(k) {
+	if (k === "SlotCur") return byKey["Slot_" + SLOTS[slot]].live; // upper button 7: the selected slot's button
 	var p = k && byKey[k];
 	if (!p) return "-";
 	if (p.sib) return p.sib[slot] ? byKey[p.sib[slot]].live : "-";
@@ -150,8 +151,9 @@ function recheckBanks() {
 // ---------- slots (M4): Patches bank buttons 5–8 pick A–D ----------
 // Every bank shows the selected slot's parameters (re-edited in place, like
 // Morph), the device panel shows its boxes, Load/Init load into it, and the
-// screen shows its letter. One Slot button is lit at a time: turning the lit
-// one off turns it back on.
+// screen shows its letter. One Slot button is lit at a time. Turning the lit
+// one off moves to the next slot (A → B → C → D → A): every other bank has the
+// selected slot's button on upper button 7, so pressing it steps through.
 var SLOTS = "ABCD", slot = 0;
 function setParam(key, v) {
 	values[key] = v;
@@ -159,8 +161,9 @@ function setParam(key, v) {
 	if (o) o.message("set", v);
 }
 function pickSlot(s, on) {
-	if (!on) { if (s === slot) setParam("Slot_" + SLOTS[s], 1); return; }
+	if (!on) { if (s === slot) pickSlot((s + 1) % 4, true); return; }
 	for (var k = 0; k < 4; k++) if (k !== s && values["Slot_" + SLOTS[k]]) setParam("Slot_" + SLOTS[k], 0);
+	if (!values["Slot_" + SLOTS[s]]) setParam("Slot_" + SLOTS[s], 1);
 	if (s === slot) return;
 	slot = s;
 	showSlot();

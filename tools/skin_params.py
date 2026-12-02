@@ -107,6 +107,10 @@ SLOT_SHORT = {
 # to 1 so it plays along with A (layer, or split with Keyboard Split); off sets
 # it back to its own channel (B 2, C 3, D 4).
 SLOT_BUTTON = "Slot "
+# Upper button 7 on every other bank is the selected slot's Slot button ("Slot B",
+# lit): pressing it moves to the next slot (A → B → C → D → A). In the banks'
+# button lists it's SLOT_CURRENT, which stands for the selected slot's button.
+SLOT_CURRENT = "SlotCur"
 PLAY_NAME = "Play"
 
 # banks: one panel section per bank, never mixed. A section with more than 8
@@ -295,6 +299,8 @@ def load():
             keys.append(p["key"]); btn.append(p["key"])
         has_morph = any(n != "-" for n in morph)
         btn = (btn + ["-"] * 8)[:8]
+        assert btn[6] == "-", f"{bname}: upper button 7 is the slot button"
+        btn[6] = SLOT_CURRENT
         if has_morph:
             btn[7] = "MorphEdit"
         banks.append({"name": bname, "keys": keys, "items": enc, "buttons": btn,
@@ -339,6 +345,8 @@ def load():
     def name(k, s):
         if k in (None, "-"):
             return "-"
+        if k == SLOT_CURRENT:
+            return SLOT_BUTTON + SLOTS[s]
         p = by[k]
         if "sib" in p:
             return by[p["sib"][s]]["live"] if p["sib"][s] else "-"
@@ -353,7 +361,7 @@ def load():
         b["morph"] = [name(k, 0) for k in b["morphKeys"]] if b["morphKeys"] else None
         for s in range(4):
             for k in b["encKeys"] + b["btnKeys"] + (b["morphKeys"] or []):
-                assert s == 0 or k is None or "sib" not in by[k] or len(name(k, s)) <= 12, name(k, s)
+                assert s == 0 or k in (None, SLOT_CURRENT) or "sib" not in by[k] or len(name(k, s)) <= 12, name(k, s)
     names = [p["live"] for p in params]
     assert len(set(names)) == len(names), "Live parameter names must be unique"
     sens = [p for p in params if p["key"].endswith("Sens")]
