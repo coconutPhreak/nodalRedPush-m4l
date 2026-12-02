@@ -133,6 +133,43 @@ BANKS = [
 ]
 
 
+# ---------- patches (M3) ----------
+# The plugin's patch manager keeps user patches as single dumps in
+# User_Bank.syx (F0 33 dev 04 bank prog <132 nibbles> F7, 139 bytes) and their
+# names in User_Bank.syx.json, keyed "prog|<position>|hash|<md5 of the data
+# between header and F7>". Read at build time.
+PATCH_DIR = Path.home() / "Documents/The Usual Suspects/NodalRed2x/patchmanager"
+
+
+def patches():
+    """[{"name", "hex"}] in file order; [] without a user bank."""
+    import hashlib
+    syx = PATCH_DIR / "User_Bank.syx"
+    if not syx.exists():
+        return []
+    d = syx.read_bytes()
+    msgs, start = [], None
+    for i, b in enumerate(d):
+        if b == 0xF0:
+            start = i
+        elif b == 0xF7 and start is not None:
+            msgs.append(d[start:i + 1]); start = None
+    names = {}
+    meta = PATCH_DIR / "User_Bank.syx.json"
+    if meta.exists():
+        for k, v in json.loads(meta.read_text())["patches"].items():
+            names[k.split("|")[3]] = v.get("name", "")
+    out, seen = [], set()
+    for n, m in enumerate(msgs):
+        assert len(m) == 139 and m[1] == 0x33 and m[3] == 0x04, f"patch {n + 1}: not an N2x single dump"
+        name = names.get(hashlib.md5(m[6:-1]).hexdigest()) or f"Patch {n + 1}"
+        if name in seen:
+            name = f"{name} {n + 1}"
+        seen.add(name)
+        out.append({"name": name, "hex": m.hex()})
+    return out
+
+
 def load():
     meta = {p["name"]: p for p in json.loads((ROOT / "maps/n2x_params.json").read_text())["params"]}
     vidx, vname = {}, {}
@@ -177,6 +214,17 @@ def load():
         byname[live] = p
         return p
 
+    # Patches bank (first): encoder 1 picks a patch, upper button 2 "Load" loads it into slot A
+    pats = patches()
+    if pats:
+        # a number 1..N, not a menu: Push draws a menu's names as a horizontal list, which
+        # doubled the screen's own vertical list (seen on Push)
+        params.append({"key": "Patch", "live": "Patch", "varname": "p_Patch", "idx": None, "min": 0,
+                       "max": len(pats) - 1, "off": 1, "role": "patch"})
+        params.append({"key": "Load", "live": "Load", "varname": "p_Load", "idx": None, "min": 0, "max": 1,
+                       "off": 0, "items": OFF_ON, "role": "load"})
+        banks.append({"name": "Patches", "keys": ["Patch", "Load"], "items": ["Patch"],
+                      "buttons": ["-", "Load", "-", "-", "-", "-", "-", "-"], "morph": None})
     morph_button = {"key": "MorphEdit", "live": MORPH_BUTTON, "varname": "p_MorphEdit", "idx": None,
                     "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "morph"}
     params.append(morph_button)

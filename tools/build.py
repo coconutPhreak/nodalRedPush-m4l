@@ -352,14 +352,16 @@ def build_skin():
     parameters as Live parameters in six Push banks. The encoders edit those
     parameters natively; the script passes changes to the plugin and sets the
     parameters (without output) when the plugin changes."""
-    from skin_params import load
+    from skin_params import load, patches
     params, banks = load()
+    pats = patches()
     name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalSkinRender.js"
     bundle(script, ["push_focus.js", "skin_main.js"],
            f"var DEVICE_NAME = {json.dumps(name)};\n"
            f"var SKIN_PARAMS = {json.dumps(params)};\n"
-           f"var SKIN_BANKS = {json.dumps(banks)};\n")
-    bundle(render, ["skin_render.js"])
+           f"var SKIN_BANKS = {json.dumps(banks)};\n"
+           f"var SKIN_PATCHES = {json.dumps(pats)};\n")
+    bundle(render, ["skin_render.js"], f"var SKIN_PATCH_NAMES = {json.dumps([x['name'] for x in pats])};\n")
     p = Patch(name, INSTRUMENT, (1290, 169))
     p.banks = banks  # stored in the device file: Live loads them with the device
 
@@ -413,7 +415,7 @@ def build_skin():
 
     # name label + value box, in bank order, 12 per row (91 parameters in 8 rows)
     p.comment("title", "Nodal Red Push Skin · slot A", [30, 330, 200, 20], [8, 2, 300, 16], fontsize=10.0)
-    order = ["MorphEdit"] + [k for b in banks for k in b["keys"]]
+    order = [k for b in banks for k in b["keys"]][:2] + ["MorphEdit"] + [k for b in banks for k in b["keys"]][2:]
     for n, key in enumerate(order):
             q = next(x for x in params if x["key"] == key)
             r, c = divmod(n, 12)

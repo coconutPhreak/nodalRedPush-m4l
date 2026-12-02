@@ -212,6 +212,18 @@ doesn't label. LFO2 Dest lists the arp modes first (Down, Up, Up/Dn, Random,
 Echo, 9: the panel's ARP section), then Amp, Osc 1+2, Filter. LFO1/LFO2 Sync
 (button) and Clock (2/1 … 1/16) together set the plugin's one LFO sync value
 (performance, slot A): Sync off sends Off, on sends the Clock division.
+**Patches (M3).** Bank 1 "Patches": encoder 1 **Patch** (a number, matching the list on the screen) picks one of your
+user patches (the plugin's `patchmanager/User_Bank.syx`, names from
+`User_Bank.syx.json`; unnamed ones are "Patch N"), upper button 2 **Load**
+loads it into slot A. The device sends the stored single dump with bytes 4–5
+set to `00 00` (edit buffer, slot A; gearmulator `n2xstate.cpp` accepts single
+dumps only for the edit buffer) as a `vst~` `sysexevent`, then reads the
+plugin's values back. The screen lists the names around the selected one in large
+text over the whole strip (Push hides its own encoder labels and values on
+this bank only); a square marks the patch last loaded. The list is read when the device is built:
+after saving new patches in the plugin, run `tools/build.py --install` again.
+Factory patches (ROM) aren't included.
+
 **Morph.** The 25 morph amounts (gearmulator's `…Sens`, −128…+127: how far
 each knob moves when the morph source, e.g. the mod wheel with Wheel Dest =
 Morph or the Morph trigger, is fully on) are Live parameters named
@@ -230,7 +242,7 @@ Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
 ### Steps
 
 1. **Load.** Empty MIDI track, drag in `NodalRedPush.amxd`. Console:
-   `init: 91 parameters in 12 banks`, `plugin has 2459 parameters`,
+   `init: 93 parameters in 13 banks`, `plugin has 2459 parameters`,
    `banks set: Oscillators, …`, `plugin runs in 64-sample blocks`. The
    device's boxes show the plugin's current patch (compare with
    **Open editor**).

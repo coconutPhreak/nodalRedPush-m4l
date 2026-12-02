@@ -77,6 +77,8 @@ function pv(key, v) {
 	if (values[key] === v) return;
 	values[key] = v;
 	if (p.role === "morph") { setMorph(v > 0); return; }
+	if (p.role === "patch") { screenDirty(); return; }           // picks; Load loads
+	if (p.role === "load") { if (v > 0) loadPatch(patchIndex()); return; }
 	var raw = liveToRaw(p);
 	if (raw !== null && raw !== undefined) outlet(OUT_VST, p.idx, toNorm(p, raw));
 	screenDirty();
@@ -118,6 +120,44 @@ function bankNames(bk) {
 	var src = morphOn && bk.morph ? bk.morph : bk.items, a = [];
 	for (var s = 0; s < 8; s++) a.push(src[s] === undefined ? "-" : src[s]);
 	return a;
+}
+
+// ---------- patches (M3): Patches bank, encoder 1 picks (a number 1..N), upper button 2 loads ----------
+// A user patch (SKIN_PATCHES, from the plugin's User_Bank.syx) is a single
+// dump F0 33 dev 04 <bank> <prog> … F7. Bytes 4–5 become 00 00 (edit buffer,
+// slot A) and it goes to the plugin as a sysexevent. Its parameters then
+// report back; a full read follows to be sure.
+var loadedPatch = -1;
+var readTask = new Task(function () { readall(); }, this);
+var loadResetTask = new Task(function () {
+	values.Load = 0;
+	var o = P.getnamed("p_Load");
+	if (o) o.message("set", 0); // the button is a one-shot: back to unchecked
+}, this);
+// On the Patches bank the screen's list is the picker: Push hides its own
+// encoder labels and values there (request_view_state_change), so the list
+// can use the whole strip. Other banks: push_focus.js's VIEW_WANT.
+var VIEW_PATCHES = {
+	EncodersValueStyle: ["None", "None", "None", "None", "None", "None", "None", "None"],
+	EncodersVisualStyle: ["None", "None", "None", "None", "None", "None", "None", "None"],
+	EncodersShowLabel: [0, 0, 0, 0, 0, 0, 0, 0]
+};
+function onPatchesBank() { var bk = SKIN_BANKS[viewState.BankIndex]; return !!bk && bk.name === "Patches"; }
+function viewWantHook() { return onPatchesBank() ? VIEW_PATCHES : VIEW_WANT; }
+function patchIndex() { return values.Patch === undefined ? 0 : values.Patch - 1; } // Patch shows 1..N
+function loadPatch(i) {
+	var pt = SKIN_PATCHES[i];
+	if (!pt) return;
+	var bytes = [];
+	for (var k = 0; k < pt.hex.length; k += 2) bytes.push(parseInt(pt.hex.substr(k, 2), 16));
+	bytes[4] = 0x00; // single dump to the edit buffer…
+	bytes[5] = 0x00; // …of slot A
+	outlet(OUT_VST, ["sysexevent"].concat(bytes));
+	loadedPatch = i;
+	log("loaded patch " + (i + 1) + " " + pt.name + " into slot A (" + bytes.length + " bytes sysex)");
+	readTask.schedule(300);
+	loadResetTask.schedule(150);
+	screenDirty();
 }
 
 // ---------- Morph: upper button 8 switches the encoders to the morph amounts ----------
@@ -178,7 +218,7 @@ function checkBank(i, got) {
 // ---------- Push hooks (push_focus.js) ----------
 function pushInput(name, v) {}
 function pushActive(on) { screenDirty(); }
-function pushViewState(vs) { screenDirty(); }
+function pushViewState(vs) { screenDirty(); }  // push_focus.js also calls sendViewState() on each change
 
 // ---------- screen ----------
 // One picture per bank (js/skin_render.js), no text. Values go as plugin raw
@@ -212,7 +252,8 @@ function drawScreen(d) {
 	d.message("warn", nParams ? "" : "NodalRed2x not loaded"); // the only text ever drawn
 	var sc = bank && SCENES[bank.name], touched = viewState.EncodersTouched || [], hi = -1;
 	for (var k = 0; k < 8; k++) if (touched[k]) hi = k;
-	if (sc) {
+	if (bank && bank.name === "Patches") d.message("scene", ["patches", hi, patchIndex(), loadedPatch].join(" "));
+	else if (sc) {
 		var args = [sc[0], hi];
 		for (var i = 0; i < sc[1].length; i++) args.push(rv(sc[1][i][0], sc[1][i][1]));
 		d.message("scene", args.join(" ")); // one string: the renderer splits it

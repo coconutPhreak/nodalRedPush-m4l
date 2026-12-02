@@ -180,18 +180,25 @@ var VIEW_WANT = {
 var VIEW_DICT = DEVICE_NAME + "View";
 var viewDict = new Dict(VIEW_DICT);
 var viewSentAt = 0;
+// a device script can define viewWantHook() to change the wanted view per bank
+var viewRetry = new Task(function () { sendViewState(); }, this);
 function norm(a) { return String([].concat(a).map(function (x) { return x === true ? 1 : x === false ? 0 : x; })); }
 function sendViewState() {
+	var want = typeof viewWantHook === "function" ? viewWantHook() : VIEW_WANT;
 	var differs = false;
-	for (var k in VIEW_WANT) if (norm(viewState[k]) !== norm(VIEW_WANT[k])) differs = true;
+	for (var k in want) if (norm(viewState[k]) !== norm(want[k])) differs = true;
 	if (!differs) return;
 	var now = new Date().getTime();
-	if (now - viewSentAt < 1000) return; // our request echoes back; never loop
+	if (now - viewSentAt < 1000) { // our request echoes back; never loop, but try again when the second is up
+		viewRetry.cancel();
+		viewRetry.schedule(1000 - (now - viewSentAt) + 50);
+		return;
+	}
 	viewSentAt = now;
 	var vs = P.getnamed("vs_obj");
 	if (!vs) return;
 	viewDict.clear();
-	for (var key in VIEW_WANT) viewDict.set(key, VIEW_WANT[key]);
+	for (var key in want) viewDict.set(key, want[key]);
 	vs.message("call", "request_view_state_change", "dictionary", VIEW_DICT);
 	log("view state sent");
 }

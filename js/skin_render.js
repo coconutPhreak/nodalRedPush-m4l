@@ -13,6 +13,7 @@
 //   modenv a d amount
 //   lfo    rate div amount wave syncOn          (LFO 1)
 //   lfo2   rate div dest range syncOn            (LFO 2 / arp)
+//   patches selected loaded                      (names: SKIN_PATCH_NAMES from the prelude)
 //   none
 autowatch = 1;
 inlets = 1;
@@ -213,6 +214,26 @@ function drawLfo2() {
 	}
 }
 
+// ---------- Patches: a list of names around the selected one (the only text besides the warning) ----------
+// Push hides its encoder labels and values on this bank (skin_main.js
+// viewWantHook), so the list uses the whole strip.
+var ROWS = 5, LIST_TOP = 26, LIST_BOT = 139;
+function drawPatches() {
+	var names = typeof SKIN_PATCH_NAMES === "undefined" ? [] : SKIN_PATCH_NAMES;
+	var sel = v[0] | 0, loaded = v[1], rh = (LIST_BOT - LIST_TOP) / ROWS, first = sel - Math.floor(ROWS / 2);
+	layer.select_font_face("Arial Bold");
+	layer.set_font_size(18);
+	for (var r = 0; r < ROWS; r++) {
+		var i = first + r, y = LIST_TOP + r * rh;
+		if (i < 0 || i >= names.length) continue;
+		if (i === sel) box(X0, y + 1, X1 - X0, rh - 2, accent, hi === 0 ? 0.45 : 0.3);
+		if (i === loaded) box(X0 + 8, y + rh / 2 - 4, 8, 8, accent);           // the patch in slot A
+		rgb(i === sel ? [1, 1, 1] : [0.55, 0.55, 0.53]);
+		layer.move_to(X0 + 28, y + rh / 2 + 6);
+		layer.show_text((i + 1) + "   " + names[i]);
+	}
+}
+
 function bang() {
 	layer.identity_matrix();
 	rgb([0, 0, 0]);
@@ -228,6 +249,7 @@ function bang() {
 	else if (kind === "modenv") drawModEnv();
 	else if (kind === "lfo") drawLfo1();
 	else if (kind === "lfo2") drawLfo2();
+	else if (kind === "patches") drawPatches();
 	var img = new Image(layer);
 	img.tonamedmatrix(outMatrix.name);
 	outlet(0, "jit_matrix", outMatrix.name);
