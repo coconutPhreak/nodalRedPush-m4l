@@ -184,9 +184,23 @@ Back.
 | Keyboard | Octave, Wheel Dest, Bend Range | |
 | Output | Gain, Master Tune | |
 
-The screen draws no text (Push's own rows show the bank, names and values).
-On Filter Env and Amp Env it draws that envelope with the touched stage lit;
-the only text ever drawn is "NodalRed2x not loaded" if the plugin fails.
+The screen draws no text (Push's own rows show the bank, names and values),
+only a picture per bank in the track colour (M2, `js/skin_render.js`, bundled
+as `NodalSkinRender.js`). Touching an encoder lights its part:
+
+| Bank | Picture |
+|---|---|
+| Oscillators | Osc 1 wave (left) and Osc 2 wave (right): Osc 2 at its pitch ratio, reset each Osc 1 cycle with Osc Sync, pulse width on pulse waves, FM bends Osc 1, brightness = Osc Mix level |
+| Filter | response curve for Filt Type, cutoff line, resonance peak |
+| Filter Env / Amp Env | ADSR across the width |
+| Mod Env | attack/decay up or down from the centre by Amount |
+| LFO 1 | the wave (S&H, Saw, Triangle, Square, Smooth), cycles from Rate, or per bar from Clock with a beat grid when LFO1 Sync is on; height = Amount |
+| LFO 2 / Arp | an arp mode: the note pattern over Arp Range (1–4 octaves); Amp, Osc 1+2, Filter: a triangle LFO |
+| Voice, Keyboard, Output | nothing |
+
+The pictures are illustrations from the parameter values, not measured from
+the plugin. The only text ever drawn is "NodalRed2x not loaded" if the plugin
+fails.
 
 The encoders edit the Live parameters, Push shows names
 and values, the device passes changes to the plugin. Changes made in the

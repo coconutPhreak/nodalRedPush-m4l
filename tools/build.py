@@ -354,12 +354,12 @@ def build_skin():
     parameters (without output) when the plugin changes."""
     from skin_params import load
     params, banks = load()
-    name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalRender.js"
+    name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalSkinRender.js"
     bundle(script, ["push_focus.js", "skin_main.js"],
            f"var DEVICE_NAME = {json.dumps(name)};\n"
            f"var SKIN_PARAMS = {json.dumps(params)};\n"
            f"var SKIN_BANKS = {json.dumps(banks)};\n")
-    bundle(render, ["render.js"])
+    bundle(render, ["skin_render.js"])
     p = Patch(name, INSTRUMENT, (1010, 169))
     p.banks = banks  # stored in the device file: Live loads them with the device
 

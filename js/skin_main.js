@@ -153,11 +153,26 @@ function pushActive(on) { screenDirty(); }
 function pushViewState(vs) { screenDirty(); }
 
 // ---------- screen ----------
-function val(key) { var p = byKey[key], v = values[key]; return v === undefined ? 64 : v - p.off - p.min; }
+// One picture per bank (js/skin_render.js), no text. Values go as plugin raw
+// values from 0; d = default before the plugin has answered.
+function rv(key, d) {
+	var p = byKey[key], v = values[key];
+	if (!p || v === undefined) return d;
+	if (p.role) return v;                 // sync on (0/1), clock division (0–6), toggle
+	if (p.order) return p.order[v] - p.min;
+	return v - p.off - p.min;
+}
+function val(key) { return rv(key, 64); }
 
-var ENVS = {
-	"Filter Env": { keys: ["FilterEnvA", "FilterEnvD", "FilterEnvS", "FilterEnvR"], label: "Filter Env" },
-	"Amp Env": { keys: ["AmpEnvA", "AmpEnvD", "AmpEnvS", "AmpEnvR"], label: "Amp Env" }
+var SCENES = {
+	"Oscillators": ["osc", [["O1Waveform", 1], ["O2Waveform", 1], ["O2Pitch", 60], ["O2PitchFine", 64], ["FmDepth", 0],
+		["PW", 0], ["Mix", 64], ["Sync", 0]]],
+	"Filter": ["filter", [["Cutoff", 80], ["Resonance", 30], ["FilterType", 1]]],
+	"Filter Env": ["adsr", [["FilterEnvA", 0], ["FilterEnvD", 60], ["FilterEnvS", 60], ["FilterEnvR", 40]]],
+	"Amp Env": ["adsr", [["AmpEnvA", 0], ["AmpEnvD", 60], ["AmpEnvS", 100], ["AmpEnvR", 40]]],
+	"Mod Env": ["modenv", [["ModEnvA", 0], ["ModEnvD", 60], ["ModEnvLevel", 96]]],
+	"LFO 1": ["lfo", [["Lfo1Rate", 60], ["PerfLfo1SyncA_div", 3], ["Lfo1Level", 80], ["Lfo1Waveform", 2], ["PerfLfo1SyncA_on", 0]]],
+	"LFO 2 / Arp": ["lfo2", [["Lfo2Rate", 60], ["PerfLfo2SyncA_div", 3], ["Lfo2Dest", 3], ["ArpRange", 0], ["PerfLfo2SyncA_on", 0]]]
 };
 
 function drawScreen(d) {
@@ -165,15 +180,13 @@ function drawScreen(d) {
 	var bank = SKIN_BANKS[bi] || null;
 	var tc = viewState.TrackColor;
 	if (tc) d.message("setaccent", tc.red / 255, tc.green / 255, tc.blue / 255);
-	d.message("settitle", ""); // no text on the strip: Push's own rows show the bank and values
-	d.message("setline", 0, nParams ? "" : "NodalRed2x not loaded"); // only a problem is ever shown here
-	d.message("setline", 1, "");
-	d.message("setline", 2, "");
-	var env = bank && ENVS[bank.name];
-	if (env) {
-		var touched = viewState.EncodersTouched || [], hi = -1;
-		for (var k = 0; k < 4; k++) if (touched[k]) hi = k;
-		d.message("setenv", val(env.keys[0]), val(env.keys[1]), val(env.keys[2]), val(env.keys[3]), hi); // no label: the bank name is on Push's lower row
-	} else d.message("clearenv");
+	d.message("warn", nParams ? "" : "NodalRed2x not loaded"); // the only text ever drawn
+	var sc = bank && SCENES[bank.name], touched = viewState.EncodersTouched || [], hi = -1;
+	for (var k = 0; k < 8; k++) if (touched[k]) hi = k;
+	if (sc) {
+		var args = [sc[0], hi];
+		for (var i = 0; i < sc[1].length; i++) args.push(rv(sc[1][i][0], sc[1][i][1]));
+		d.message("scene", args.join(" ")); // one string: the renderer splits it
+	} else d.message("scene", "none -1");
 	d.message("bang");
 }
