@@ -1,25 +1,43 @@
 # Nodal Red Push Skin (M4L)
 
 A Push 3 skin for Nodal Red 2X (gearmulator's Nord Lead 2X emulation) on the
-latest Live 13 beta, Push 3 tethered. NodalRed2x runs natively on the track; this
-device is a MIDI effect placed right before it.
+latest Live 13 beta, Push 3 tethered. **`NodalRedPush.amxd`** is an instrument
+that runs NodalRed2x (VST3) inside its own `vst~` and puts slot A on Push:
 
-Read `~/Projects/m4l/M4L-PUSH-NOTES.md` before changing anything Push-related.
+- **13 Push banks**, one panel section each, with on/off controls as check-mark
+  buttons on the upper display row; the lower row stays Push's bank picker.
+- **Morph**: upper button 8 switches the encoders to their knobs' morph amounts.
+- **Patches**: browse and load your user patches into slot A, plus an Init button.
+- **Screens**: a picture per bank (oscillator waves, filter curve, envelopes,
+  LFOs, arp pattern) and a large patch list. No text overlay elsewhere.
+- Pressure / pedal, trigger and keyboard split settings.
+
+Needs: Live 13 (beta), Push 3 tethered, the NodalRed2x VST3 from
+[gearmulator](https://github.com/dsp56300/gearmulator) (with its ROM), and
+NodalRed2x's Latency set to 2 blocks or more (see "vst~ CPU" below).
+Slots B–D aren't on Push yet.
+
+`M4L-PUSH-NOTES.md`, mentioned below, is the author's own notes on Push and
+Max for Live (not part of this repo).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `js/push_focus.js` | Push on Live 13: find, focus (viewed + inside + device on), grab / watch, view state, screen calls |
-| `js/render.js` | Renderer: the only code that talks to the Push display (bundled as `NodalRender.js`) |
-| `js/nodal_m0.js` | M0 test device logic (native: MIDI effect before NodalRed2x) |
-| `js/skin_main.js` | The skin (M1): slot A parameters ↔ plugin, banks, screen (bundled as `NodalRedPush.js`) |
-| `tools/skin_params.py` | Slot A parameter table: banks, Live names, vst~ indexes, value names |
-| `js/vst_host.js` | vst~ test device logic (NodalRed2x inside the device, bundled as `NodalPushVst.js`) |
+| `js/push_focus.js` | Push on Live 13: find, focus (viewed + inside + device on), watch, view state, screen calls |
+| `js/skin_main.js` | The skin: parameters ↔ plugin, banks, Morph, patches, screen scenes (bundled as `NodalRedPush.js`) |
+| `js/skin_render.js` | The skin's screen renderer (bundled as `NodalSkinRender.js`) |
+| `tools/skin_params.py` | Parameter table: banks, Live names, vst~ indexes, value names, user patches |
+| `maps/init_patch.syx` | The Init button's patch (an N2x single dump) |
+| `js/render.js`, `js/nodal_m0.js`, `js/vst_host.js` | Renderer and logic of the two test devices (M0 native, vst~ test) |
 | `maps/n2x_params.json` | All 158 NodalRed2x parameters (66 patch + performance / global) with CC numbers, panel regions and value lists |
-| `maps/source_parameterDescriptions_n2x.json` | The gearmulator file it was made from |
-| `tools/build.py` | Bundles js/, generates and checks the devices (cords, js outlet counts) |
-| `device/` | **Generated**, don't edit |
+| `maps/source_parameterDescriptions_n2x.json` | The gearmulator file it was made from (gearmulator, GPL-3.0) |
+| `maps/vst_params_n2x.tsv` | vst~'s parameter index for each name |
+| `tools/build.py` | Bundles js/, generates and checks the devices (cords, js outlet counts, banks) |
+| `device/` | **Generated** (not in git), don't edit |
+
+User patches are read from NodalRed2x's `patchmanager/User_Bank.syx` when
+building; build again after saving new patches in the plugin.
 
 ```bash
 python3 tools/build.py --install "$HOME/Music/Ableton/User Library/m4l devices"
