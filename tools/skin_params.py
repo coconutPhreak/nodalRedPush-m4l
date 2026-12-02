@@ -141,6 +141,18 @@ BANKS = [
 PATCH_DIR = Path.home() / "Documents/The Usual Suspects/NodalRed2x/patchmanager"
 
 
+# The Patches bank's Init button loads this patch, kept in the project (a copy
+# of the user bank's "init", patch 5, made 2026-12-03), so it doesn't depend on
+# the user bank.
+INIT_PATCH_FILE = ROOT / "maps/init_patch.syx"
+
+
+def init_patch():
+    d = INIT_PATCH_FILE.read_bytes()
+    assert len(d) == 139 and d[0] == 0xF0 and d[1] == 0x33 and d[3] == 0x04 and d[-1] == 0xF7, "init_patch.syx: not an N2x single dump"
+    return d.hex()
+
+
 def patches():
     """[{"name", "hex"}] in file order; [] without a user bank."""
     import hashlib
@@ -223,8 +235,11 @@ def load():
                        "max": len(pats) - 1, "off": 1, "role": "patch"})
         params.append({"key": "Load", "live": "Load", "varname": "p_Load", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "load"})
-        banks.append({"name": "Patches", "keys": ["Patch", "Load"], "items": ["Patch"],
-                      "buttons": ["-", "Load", "-", "-", "-", "-", "-", "-"], "morph": None})
+        # upper button 3 "Init" loads the device's own copy of an init patch (INIT_PATCH_FILE)
+        params.append({"key": "Init", "live": "Init", "varname": "p_Init", "idx": None, "min": 0, "max": 1,
+                       "off": 0, "items": OFF_ON, "role": "init", "hex": init_patch()})
+        banks.append({"name": "Patches", "keys": ["Patch", "Load", "Init"], "items": ["Patch"],
+                      "buttons": ["-", "Load", "Init", "-", "-", "-", "-", "-"], "morph": None})
     morph_button = {"key": "MorphEdit", "live": MORPH_BUTTON, "varname": "p_MorphEdit", "idx": None,
                     "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "morph"}
     params.append(morph_button)

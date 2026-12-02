@@ -215,7 +215,9 @@ Echo, 9: the panel's ARP section), then Amp, Osc 1+2, Filter. LFO1/LFO2 Sync
 **Patches (M3).** Bank 1 "Patches": encoder 1 **Patch** (a number, matching the list on the screen) picks one of your
 user patches (the plugin's `patchmanager/User_Bank.syx`, names from
 `User_Bank.syx.json`; unnamed ones are "Patch N"), upper button 2 **Load**
-loads it into slot A. The device sends the stored single dump with bytes 4–5
+loads it into slot A, upper button 3 **Init** loads the device's own init
+patch (`maps/init_patch.syx`, a copy of user patch 5 "init", built into the
+device, so it works whatever is in the user bank). The device sends the stored single dump with bytes 4–5
 set to `00 00` (edit buffer, slot A; gearmulator `n2xstate.cpp` accepts single
 dumps only for the edit buffer) as a `vst~` `sysexevent`, then reads the
 plugin's values back. The screen lists the names around the selected one in large
@@ -242,7 +244,7 @@ Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
 ### Steps
 
 1. **Load.** Empty MIDI track, drag in `NodalRedPush.amxd`. Console:
-   `init: 93 parameters in 13 banks`, `plugin has 2459 parameters`,
+   `init: 94 parameters in 13 banks`, `plugin has 2459 parameters`,
    `banks set: Oscillators, …`, `plugin runs in 64-sample blocks`. The
    device's boxes show the plugin's current patch (compare with
    **Open editor**).

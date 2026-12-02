@@ -79,6 +79,7 @@ function pv(key, v) {
 	if (p.role === "morph") { setMorph(v > 0); return; }
 	if (p.role === "patch") { screenDirty(); return; }           // picks; Load loads
 	if (p.role === "load") { if (v > 0) loadPatch(patchIndex()); return; }
+	if (p.role === "init") { if (v > 0) loadInit(p); return; }
 	var raw = liveToRaw(p);
 	if (raw !== null && raw !== undefined) outlet(OUT_VST, p.idx, toNorm(p, raw));
 	screenDirty();
@@ -130,10 +131,16 @@ function bankNames(bk) {
 var loadedPatch = -1;
 var readTask = new Task(function () { readall(); }, this);
 var loadResetTask = new Task(function () {
-	values.Load = 0;
-	var o = P.getnamed("p_Load");
-	if (o) o.message("set", 0); // the button is a one-shot: back to unchecked
+	var names = ["Load", "Init"];
+	for (var n = 0; n < names.length; n++) {
+		if (!values[names[n]]) continue;
+		values[names[n]] = 0;
+		var o = P.getnamed("p_" + names[n]);
+		if (o) o.message("set", 0); // the buttons are one-shots: back to unchecked
+	}
 }, this);
+// Init button: load the device's own init patch (built in from maps/init_patch.syx)
+function loadInit(p) { sendPatch(p.hex, "init (built in)"); loadedPatch = -1; screenDirty(); }
 // On the Patches bank the screen's list is the picker: Push hides its own
 // encoder labels and values there (request_view_state_change), so the list
 // can use the whole strip. Other banks: push_focus.js's VIEW_WANT.
@@ -148,16 +155,19 @@ function patchIndex() { return values.Patch === undefined ? 0 : values.Patch - 1
 function loadPatch(i) {
 	var pt = SKIN_PATCHES[i];
 	if (!pt) return;
+	sendPatch(pt.hex, "patch " + (i + 1) + " " + pt.name);
+	loadedPatch = i;
+	screenDirty();
+}
+function sendPatch(hex, what) {
 	var bytes = [];
-	for (var k = 0; k < pt.hex.length; k += 2) bytes.push(parseInt(pt.hex.substr(k, 2), 16));
+	for (var k = 0; k < hex.length; k += 2) bytes.push(parseInt(hex.substr(k, 2), 16));
 	bytes[4] = 0x00; // single dump to the edit buffer…
 	bytes[5] = 0x00; // …of slot A
 	outlet(OUT_VST, ["sysexevent"].concat(bytes));
-	loadedPatch = i;
-	log("loaded patch " + (i + 1) + " " + pt.name + " into slot A (" + bytes.length + " bytes sysex)");
+	log("loaded " + what + " into slot A (" + bytes.length + " bytes sysex)");
 	readTask.schedule(300);
 	loadResetTask.schedule(150);
-	screenDirty();
 }
 
 // ---------- Morph: upper button 8 switches the encoders to the morph amounts ----------
