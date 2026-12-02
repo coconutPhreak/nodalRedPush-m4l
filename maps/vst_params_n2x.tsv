@@ -1,0 +1,364 @@
+index	name
+1	A O2Pitch
+2	A O2PitchFine
+3	A Mix
+4	A Cutoff
+5	A Resonance
+6	A FilterEnvAmount
+7	A PW
+8	A FmDepth
+9	A FilterEnvA
+10	A FilterEnvD
+11	A FilterEnvS
+12	A FilterEnvR
+13	A AmpEnvA
+14	A AmpEnvD
+15	A AmpEnvS
+16	A AmpEnvR
+17	A Portamento
+18	A Gain
+19	A ModEnvA
+20	A ModEnvD
+21	A ModEnvLevel
+22	A Lfo1Rate
+23	A Lfo1Level
+24	A Lfo2Rate
+25	A ArpRange
+26	A O2PitchSens
+27	A O2PitchFineSens
+28	A MixSens
+29	A CutoffSens
+30	A ResonanceSens
+31	A FilterEnvAmountSens
+32	A PWSens
+33	A FmDepthSens
+34	A FilterEnvASens
+35	A FilterEnvDSens
+36	A FilterEnvSSens
+37	A FilterEnvRSens
+38	A AmpEnvASens
+39	A AmpEnvDSens
+40	A AmpEnvSSens
+41	A AmpEnvRSens
+42	A PortamentoSens
+43	A GainSens
+44	A ModEnvASens
+45	A ModEnvDSens
+46	A ModEnvLevelSens
+47	A Lfo1RateSens
+48	A Lfo1LevelSens
+49	A Lfo2RateSens
+50	A ArpRangeSens
+51	A O1Waveform
+52	A O2Waveform
+53	A Sync
+54	A RingMod
+55	A Distortion
+56	A FilterType
+57	A O2Keytrack
+58	A FilterKeytrack
+59	A Lfo1Waveform
+60	A Lfo1Dest
+61	A VoiceMode
+62	A ModWheelDest
+63	A Unison
+64	A ModEnvDest
+65	A Auto
+66	A FilterVelocity
+67	A OctaveShift
+68	A Lfo2Dest
+69	B O2Pitch
+70	B O2PitchFine
+71	B Mix
+72	B Cutoff
+73	B Resonance
+74	B FilterEnvAmount
+75	B PW
+76	B FmDepth
+77	B FilterEnvA
+78	B FilterEnvD
+79	B FilterEnvS
+80	B FilterEnvR
+81	B AmpEnvA
+82	B AmpEnvD
+83	B AmpEnvS
+84	B AmpEnvR
+85	B Portamento
+86	B Gain
+87	B ModEnvA
+88	B ModEnvD
+89	B ModEnvLevel
+90	B Lfo1Rate
+91	B Lfo1Level
+92	B Lfo2Rate
+93	B ArpRange
+94	B O2PitchSens
+95	B O2PitchFineSens
+96	B MixSens
+97	B CutoffSens
+98	B ResonanceSens
+99	B FilterEnvAmountSens
+100	B PWSens
+101	B FmDepthSens
+102	B FilterEnvASens
+103	B FilterEnvDSens
+104	B FilterEnvSSens
+105	B FilterEnvRSens
+106	B AmpEnvASens
+107	B AmpEnvDSens
+108	B AmpEnvSSens
+109	B AmpEnvRSens
+110	B PortamentoSens
+111	B GainSens
+112	B ModEnvASens
+113	B ModEnvDSens
+114	B ModEnvLevelSens
+115	B Lfo1RateSens
+116	B Lfo1LevelSens
+117	B Lfo2RateSens
+118	B ArpRangeSens
+119	B O1Waveform
+120	B O2Waveform
+121	B Sync
+122	B RingMod
+123	B Distortion
+124	B FilterType
+125	B O2Keytrack
+126	B FilterKeytrack
+127	B Lfo1Waveform
+128	B Lfo1Dest
+129	B VoiceMode
+130	B ModWheelDest
+131	B Unison
+132	B ModEnvDest
+133	B Auto
+134	B FilterVelocity
+135	B OctaveShift
+136	B Lfo2Dest
+137	C O2Pitch
+138	C O2PitchFine
+139	C Mix
+140	C Cutoff
+141	C Resonance
+142	C FilterEnvAmount
+143	C PW
+144	C FmDepth
+145	C FilterEnvA
+146	C FilterEnvD
+147	C FilterEnvS
+148	C FilterEnvR
+149	C AmpEnvA
+150	C AmpEnvD
+151	C AmpEnvS
+152	C AmpEnvR
+153	C Portamento
+154	C Gain
+155	C ModEnvA
+156	C ModEnvD
+157	C ModEnvLevel
+158	C Lfo1Rate
+159	C Lfo1Level
+160	C Lfo2Rate
+161	C ArpRange
+162	C O2PitchSens
+163	C O2PitchFineSens
+164	C MixSens
+165	C CutoffSens
+166	C ResonanceSens
+167	C FilterEnvAmountSens
+168	C PWSens
+169	C FmDepthSens
+170	C FilterEnvASens
+171	C FilterEnvDSens
+172	C FilterEnvSSens
+173	C FilterEnvRSens
+174	C AmpEnvASens
+175	C AmpEnvDSens
+176	C AmpEnvSSens
+177	C AmpEnvRSens
+178	C PortamentoSens
+179	C GainSens
+180	C ModEnvASens
+181	C ModEnvDSens
+182	C ModEnvLevelSens
+183	C Lfo1RateSens
+184	C Lfo1LevelSens
+185	C Lfo2RateSens
+186	C ArpRangeSens
+187	C O1Waveform
+188	C O2Waveform
+189	C Sync
+190	C RingMod
+191	C Distortion
+192	C FilterType
+193	C O2Keytrack
+194	C FilterKeytrack
+195	C Lfo1Waveform
+196	C Lfo1Dest
+197	C VoiceMode
+198	C ModWheelDest
+199	C Unison
+200	C ModEnvDest
+201	C Auto
+202	C FilterVelocity
+203	C OctaveShift
+204	C Lfo2Dest
+205	D O2Pitch
+206	D O2PitchFine
+207	D Mix
+208	D Cutoff
+209	D Resonance
+210	D FilterEnvAmount
+211	D PW
+212	D FmDepth
+213	D FilterEnvA
+214	D FilterEnvD
+215	D FilterEnvS
+216	D FilterEnvR
+217	D AmpEnvA
+218	D AmpEnvD
+219	D AmpEnvS
+220	D AmpEnvR
+221	D Portamento
+222	D Gain
+223	D ModEnvA
+224	D ModEnvD
+225	D ModEnvLevel
+226	D Lfo1Rate
+227	D Lfo1Level
+228	D Lfo2Rate
+229	D ArpRange
+230	D O2PitchSens
+231	D O2PitchFineSens
+232	D MixSens
+233	D CutoffSens
+234	D ResonanceSens
+235	D FilterEnvAmountSens
+236	D PWSens
+237	D FmDepthSens
+238	D FilterEnvASens
+239	D FilterEnvDSens
+240	D FilterEnvSSens
+241	D FilterEnvRSens
+242	D AmpEnvASens
+243	D AmpEnvDSens
+244	D AmpEnvSSens
+245	D AmpEnvRSens
+246	D PortamentoSens
+247	D GainSens
+248	D ModEnvASens
+249	D ModEnvDSens
+250	D ModEnvLevelSens
+251	D Lfo1RateSens
+252	D Lfo1LevelSens
+253	D Lfo2RateSens
+254	D ArpRangeSens
+255	D O1Waveform
+256	D O2Waveform
+257	D Sync
+258	D RingMod
+259	D Distortion
+260	D FilterType
+261	D O2Keytrack
+262	D FilterKeytrack
+263	D Lfo1Waveform
+264	D Lfo1Dest
+265	D VoiceMode
+266	D ModWheelDest
+267	D Unison
+268	D ModEnvDest
+269	D Auto
+270	D FilterVelocity
+271	D OctaveShift
+272	D Lfo2Dest
+273	 MIDI Ch A
+274	 MIDI Ch B
+275	 MIDI Ch C
+276	 MIDI Ch D
+277	 LFO 1 Sync A
+278	 LFO 1 Sync B
+279	 LFO 1 Sync C
+280	 LFO 1 Sync D
+281	 LFO 2 Sync A
+282	 LFO 2 Sync B
+283	 LFO 2 Sync C
+284	 LFO 2 Sync D
+285	 PerfFilterEnvTriggerA
+286	 PerfFilterEnvTriggerB
+287	 PerfFilterEnvTriggerC
+288	 PerfFilterEnvTriggerD
+289	 FEnvTrg Ch A
+290	 FEnvTrg Ch B
+291	 FEnvTrg Ch C
+292	 FEnvTrg Ch D
+293	 FEnvTrg Note A
+294	 FEnvTrg Note B
+295	 FEnvTrg Note C
+296	 FEnvTrg Note D
+297	 PerfAmpEnvTriggerA
+298	 PerfAmpEnvTriggerB
+299	 PerfAmpEnvTriggerC
+300	 PerfAmpEnvTriggerD
+301	 AEnvTrg Ch A
+302	 AEnvTrg Ch B
+303	 AEnvTrg Ch C
+304	 AEnvTrg Ch D
+305	 AEnvTrg Note A
+306	 AEnvTrg Note B
+307	 AEnvTrg Note C
+308	 AEnvTrg Note D
+309	 PerfMorfTriggerA
+310	 PerfMorfTriggerB
+311	 PerfMorfTriggerC
+312	 PerfMorfTriggerD
+313	 MorfTrg Ch A
+314	 MorfTrg Ch B
+315	 MorfTrg Ch C
+316	 MorfTrg Ch D
+317	 MorfTrg Note A
+318	 MorfTrg Note B
+319	 MorfTrg Note C
+320	 MorfTrg Note D
+321	 PerfBendRange
+322	 PerfUnisonDetune
+323	 PerfOutModeABCD
+324	 PerfGlobalMidiChannel
+325	 PerfProgramChange
+326	 PerfMidiControl
+327	 PerfMasterTune
+328	 PerfPedalType
+329	 PerfLocalControl
+330	 PerfKeyboardOctaveShift
+331	 PerfSelectedSlot
+332	 PerfArpMidiOut
+333	 PerfSlotActiveA
+334	 PerfSlotActiveB
+335	 PerfSlotActiveC
+336	 PerfSlotActiveD
+337	 PerfProgramSelectA
+338	 PerfProgramSelectB
+339	 PerfProgramSelectC
+340	 PerfProgramSelectD
+341	 PerfBankSelectA
+342	 PerfBankSelectB
+343	 PerfBankSelectC
+344	 PerfBankSelectD
+345	 ChPrs Amount A
+346	 ChPrs Amount B
+347	 ChPrs Amount C
+348	 ChPrs Amount D
+349	 ChPrs Dest A
+350	 ChPrs Dest B
+351	 ChPrs Dest C
+352	 ChPrs Dest D
+353	 ExpP Amt A
+354	 ExpP Amt B
+355	 ExpP Amt C
+356	 ExpP Amt D
+357	 ExpP Dest A
+358	 ExpP Dest B
+359	 ExpP Dest C
+360	 ExpP Dest D
+361	 PerfKeyboardSplit
+362	 PerfSplitPoint
+363	Bypass
