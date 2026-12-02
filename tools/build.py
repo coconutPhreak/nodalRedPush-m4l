@@ -88,25 +88,37 @@ class Patch:
     def wire(self, src, so, dst, di):
         self.lines.append({"patchline": {"source": [src, so], "destination": [dst, di]}})
 
-    def live_param(self, id_, longname, rect, pres, items=None, lo=0, hi=127, initial=64):
+    def live_toggle(self, id_, longname, text, rect, pres, initial=None, short=None, **kw):
+        """An Off/On Live parameter as a [live.text] toggle showing `text`."""
+        v = {"parameter_longname": longname, "parameter_shortname": short or longname, "parameter_type": 2,
+             "parameter_enum": ["off", "on"], "parameter_mmax": 1, "parameter_invisible": 0,
+             "parameter_initial_enable": 0 if initial is None else 1}
+        if initial is not None:
+            v["parameter_initial"] = [initial]
+        self.box(id_, "live.text", rect, pres, numinlets=1, numoutlets=2, outlettype=["", ""], mode=1,
+                 text=text, texton=text, parameter_enable=1, varname=id_,
+                 saved_attribute_attributes={"valueof": v}, **kw)
+        self.params[id_] = [longname, short or longname, 0]
+
+    def live_param(self, id_, longname, rect, pres, items=None, lo=0, hi=127, initial=64, short=None, **kw):
         """An automatable Live parameter: live.menu for a list, else live.numbox (int).
         initial=None: no initial value, so a new device outputs nothing at load
         (a saved Set still restores and outputs its stored value)."""
-        v = {"parameter_longname": longname, "parameter_shortname": longname,
+        v = {"parameter_longname": longname, "parameter_shortname": short or longname,
              "parameter_initial_enable": 0 if initial is None else 1, "parameter_invisible": 0}
         if items:
             v.update(parameter_type=2, parameter_enum=items, parameter_mmax=len(items) - 1)
             if initial is not None:
                 v["parameter_initial"] = [0]
             self.box(id_, "live.menu", rect, pres, numinlets=1, numoutlets=3, outlettype=["", "", "float"],
-                     parameter_enable=1, varname=id_, saved_attribute_attributes={"valueof": v})
+                     parameter_enable=1, varname=id_, saved_attribute_attributes={"valueof": v}, **kw)
         else:
             v.update(parameter_type=1, parameter_mmin=lo, parameter_mmax=hi, parameter_unitstyle=0)
             if initial is not None:
                 v["parameter_initial"] = [initial]
             self.box(id_, "live.numbox", rect, pres, numinlets=1, numoutlets=2, outlettype=["", "float"],
-                     parameter_enable=1, varname=id_, saved_attribute_attributes={"valueof": v})
-        self.params[id_] = [longname, longname, 0]
+                     parameter_enable=1, varname=id_, saved_attribute_attributes={"valueof": v}, **kw)
+        self.params[id_] = [longname, short or longname, 0]
 
     def blob_pattr(self, id_, name, rect):
         """[pattr] as a hidden, stored-only Live blob parameter: saved with the Set
@@ -413,22 +425,51 @@ def build_skin():
     p.wire("draw", 0, "lpush", 0)
     p.obj("vs_obj", "live.object", [800, 240, 70, 22], 2, 1, varname="vs_obj")
 
-    # name label + value box, in bank order, 12 per row (91 parameters in 8 rows)
-    p.comment("title", "Nodal Red Push Skin · slot A", [30, 330, 200, 20], [8, 2, 300, 16], fontsize=10.0)
-    order = [k for b in banks for k in b["keys"]][:2] + ["MorphEdit"] + [k for b in banks for k in b["keys"]][2:]
-    for n, key in enumerate(order):
-            q = next(x for x in params if x["key"] == key)
-            r, c = divmod(n, 12)
-            x, y = 8 + c * 96, 20 + r * 18
-            vid = q["varname"]
-            px, py = 30 + n * 64, 400 + (n % 2) * 60
-            p.comment(vid + "_c", q["live"], [px, py, 62, 18], [x, y + 1, 56, 16], fontsize=8.0)
-            p.live_param(vid, q["live"], [px, py + 18, 60, 18], [x + 56, y, 38, 16], items=q.get("items"),
-                         lo=q["min"] + q["off"], hi=q["max"] + q["off"], initial=None)
-            pre = "pre_" + key
-            p.obj(pre, f"prepend pv {key}", [px, py + 40, 62, 22], 1, 1)
-            p.wire(vid, 0, pre, 0)
-            p.wire(pre, 0, "js", 0)
+    # name label + value box, in bank order, 12 per row (slot A's 94 in 8 rows). Slots B–D
+    # have their own boxes at the same places, hidden: the script shows the selected slot's.
+    p.comment("title", "Nodal Red Push Skin · slot A", [30, 330, 200, 20], [8, 2, 300, 16], fontsize=10.0,
+              varname="title")
+    by = {q["key"]: q for q in params}
+    akeys = [k for b in banks for k in b["keys"]]
+    order = akeys[:2] + ["MorphEdit"] + akeys[2:]
+    n = 0  # patching position (every box); m below: panel position (slot A's)
+
+    def box(q, x, y, px, py, hidden):
+        vid, key = q["varname"], q["key"]
+        p.live_param(vid, q["live"], [px, py + 18, 60, 18], [x + 56, y, 38, 16], items=q.get("items"),
+                     lo=q["min"] + q["off"], hi=q["max"] + q["off"], initial=None, hidden=hidden, short=q.get("short"))
+        pre = "pre_" + key
+        p.obj(pre, f"prepend pv {key}", [px, py + 40, 62, 22], 1, 1)
+        p.wire(vid, 0, pre, 0)
+        p.wire(pre, 0, "js", 0)
+    for m, key in enumerate(order):
+        q = by[key]
+        r, c = divmod(m, 12)
+        x, y = 8 + c * 96, 20 + r * 18
+        px, py = 30 + (n % 40) * 64, 400 + (n // 40) * 200 + (n % 2) * 60
+        p.comment(q["varname"] + "_c", q["live"], [px, py, 62, 18], [x, y + 1, 56, 16], fontsize=8.0)
+        box(q, x, y, px, py, 0)
+        assert r < 8, "the panel has 8 rows"
+        for sk in q.get("sib", [])[1:]:
+            n += 1
+            box(by[sk], x, y, 30 + (n % 40) * 64, 400 + (n // 40) * 200 + (n % 2) * 60, 1)
+        n += 1
+    # right column, below the device buttons: slot picker A–D (one lit) and the
+    # selected slot's Play (B–D; none for A)
+    for s, L in enumerate("ABCD"):
+        q = by["Slot_" + L]
+        p.live_toggle(q["varname"], q["live"], L, [1200 + s * 40, 330, 30, 18], [1170 + s * 28, 120, 26, 18],
+                      initial=1 if s == 0 else 0)
+        p.obj("pre_" + q["key"], f"prepend pv {q['key']}", [1200 + s * 40, 360, 30, 22], 1, 1)
+        p.wire(q["varname"], 0, "pre_" + q["key"], 0)
+        p.wire("pre_" + q["key"], 0, "js", 0)
+    for L in "BCD":
+        q = by["Play_" + L]
+        p.live_toggle(q["varname"], q["live"], L + " Play", [1360 + "BCD".index(L) * 60, 330, 50, 18],
+                      [1170, 144, 110, 18], hidden=1, short=q["short"])
+        p.obj("pre_" + q["key"], f"prepend pv {q['key']}", [1360 + "BCD".index(L) * 60, 360, 50, 22], 1, 1)
+        p.wire(q["varname"], 0, "pre_" + q["key"], 0)
+        p.wire("pre_" + q["key"], 0, "js", 0)
     p.message("b_open", "open", [900, 400, 40, 22], [1170, 20, 110, 20])
     p.wire("b_open", 0, "to_vst", 0)
     p.comment("b_open_c", "Open editor", [900, 425, 80, 20])

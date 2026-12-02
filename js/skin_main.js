@@ -51,6 +51,7 @@ function rawOf(p, n) { return Math.round(n * (p.max - p.min)) + p.min; }
 function liveToRaw(p) {
 	var v = values[p.key];
 	if (p.role === "tog") return v ? 1 : 0;
+	if (p.role === "play") return v ? 0 : p.own;  // on: MIDI channel 1 (raw 0), off: the slot's own (B 2, C 3, D 4)
 	if (p.role === "on") return v ? 1 + (values[p.mate] || 0) : 0;
 	if (p.role === "div") return values[p.mate] ? 1 + v : null;
 	if (p.order) return p.order[v];
@@ -59,6 +60,7 @@ function liveToRaw(p) {
 }
 function rawToLive(p, raw) {
 	if (p.role === "on" || p.role === "tog") return raw > 0 ? 1 : 0;
+	if (p.role === "play") return raw === 0 ? 1 : 0;
 	if (p.role === "div") return raw > 0 ? raw - 1 : null; // off: keep the division
 	if (p.order) { var k = p.order.indexOf(raw); return k < 0 ? null : k; }
 	if (p.items) return raw - p.min;
@@ -80,6 +82,7 @@ function pv(key, v) {
 	if (p.role === "patch") { screenDirty(); return; }           // picks; Load loads
 	if (p.role === "load") { if (v > 0) loadPatch(patchIndex()); return; }
 	if (p.role === "init") { if (v > 0) loadInit(p); return; }
+	if (p.role === "slot") { pickSlot(p.slot, v > 0); return; }
 	var raw = liveToRaw(p);
 	if (raw !== null && raw !== undefined) outlet(OUT_VST, p.idx, toNorm(p, raw));
 	screenDirty();
@@ -117,18 +120,75 @@ function blocksize(n) { blockSize = n | 0; log("plugin runs in " + blockSize + "
 var bankFixed = {};
 var verifyTask = new Task(function () { P.getnamed("banks").message("getcount"); }, this);
 function ensureBanks() { bankFixed = {}; verifyTask.schedule(1000); }
+// bank slots are parameter keys (slot A's); nameOf gives the selected slot's Live name
+function nameOf(k) {
+	var p = k && byKey[k];
+	if (!p) return "-";
+	if (p.sib) return p.sib[slot] ? byKey[p.sib[slot]].live : "-";
+	return p.live;
+}
 function bankNames(bk) {
-	var src = morphOn && bk.morph ? bk.morph : bk.items, a = [];
-	for (var s = 0; s < 8; s++) a.push(src[s] === undefined ? "-" : src[s]);
+	var src = morphOn && bk.morphKeys ? bk.morphKeys : bk.encKeys, a = [];
+	for (var s = 0; s < 8; s++) a.push(nameOf(src[s]));
 	return a;
 }
+function bankButtons(bk) { var a = []; for (var s = 0; s < 8; s++) a.push(nameOf(bk.btnKeys[s])); return a; }
+// live.banks: "edit i name slot param … @buttons slot param …" (pairs; "-" = empty)
+function editBank(i) {
+	var bk = SKIN_BANKS[i], b = P.getnamed("banks"), e = bankNames(bk), u = bankButtons(bk), msg = ["edit", i, bk.name], t;
+	for (t = 0; t < 8; t++) msg.push(t, e[t]);
+	msg.push("@buttons");
+	for (t = 0; t < 8; t++) msg.push(t, u[t]);
+	b.message.apply(b, msg);
+}
+function recheckBanks() {
+	var b = P.getnamed("banks");
+	bankFixed = {};
+	for (var k = 0; k < SKIN_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
+}
+
+// ---------- slots (M4): Patches bank buttons 5–8 pick A–D ----------
+// Every bank shows the selected slot's parameters (re-edited in place, like
+// Morph), the device panel shows its boxes, Load/Init load into it, and the
+// screen shows its letter. One Slot button is lit at a time: turning the lit
+// one off turns it back on.
+var SLOTS = "ABCD", slot = 0;
+function setParam(key, v) {
+	values[key] = v;
+	var o = P.getnamed(byKey[key].varname);
+	if (o) o.message("set", v);
+}
+function pickSlot(s, on) {
+	if (!on) { if (s === slot) setParam("Slot_" + SLOTS[s], 1); return; }
+	for (var k = 0; k < 4; k++) if (k !== s && values["Slot_" + SLOTS[k]]) setParam("Slot_" + SLOTS[k], 0);
+	if (s === slot) return;
+	slot = s;
+	showSlot();
+	for (var i = 0; i < SKIN_BANKS.length; i++) editBank(i);
+	recheckBanks();
+	log("slot " + SLOTS[slot] + ": banks and panel edit slot " + SLOTS[slot]);
+	screenDirty();
+}
+// device panel: only the selected slot's boxes (all are stacked, built hidden except A's)
+function showSlot() {
+	for (var i = 0; i < SKIN_PARAMS.length; i++) {
+		var p = SKIN_PARAMS[i];
+		if (p.slot === undefined || p.role === "slot") continue;
+		var o = P.getnamed(p.varname);
+		if (o) o.hidden = p.slot === slot ? 0 : 1;
+	}
+	var t = P.getnamed("title");
+	if (t) t.message("set", "Nodal Red Push Skin · slot " + SLOTS[slot]);
+}
+// the selected slot's key for a slot A key (globals: the key itself)
+function sk(key) { var p = byKey[key]; return p && p.sib && p.sib[slot] ? p.sib[slot] : key; }
 
 // ---------- patches (M3): Patches bank, encoder 1 picks (a number 1..N), upper button 2 loads ----------
 // A user patch (SKIN_PATCHES, from the plugin's User_Bank.syx) is a single
 // dump F0 33 dev 04 <bank> <prog> … F7. Bytes 4–5 become 00 00 (edit buffer,
 // slot A) and it goes to the plugin as a sysexevent. Its parameters then
 // report back; a full read follows to be sure.
-var loadedPatch = -1;
+var loadedPatch = [-1, -1, -1, -1]; // per slot
 var readTask = new Task(function () { readall(); }, this);
 var loadResetTask = new Task(function () {
 	var names = ["Load", "Init"];
@@ -140,7 +200,7 @@ var loadResetTask = new Task(function () {
 	}
 }, this);
 // Init button: load the device's own init patch (built in from maps/init_patch.syx)
-function loadInit(p) { sendPatch(p.hex, "init (built in)"); loadedPatch = -1; screenDirty(); }
+function loadInit(p) { sendPatch(p.hex, "init (built in)"); loadedPatch[slot] = -1; screenDirty(); }
 // On the Patches bank the screen's list is the picker: Push hides its own
 // encoder labels and values there (request_view_state_change), so the list
 // can use the whole strip. Other banks: push_focus.js's VIEW_WANT.
@@ -156,16 +216,16 @@ function loadPatch(i) {
 	var pt = SKIN_PATCHES[i];
 	if (!pt) return;
 	sendPatch(pt.hex, "patch " + (i + 1) + " " + pt.name);
-	loadedPatch = i;
+	loadedPatch[slot] = i;
 	screenDirty();
 }
 function sendPatch(hex, what) {
 	var bytes = [];
 	for (var k = 0; k < hex.length; k += 2) bytes.push(parseInt(hex.substr(k, 2), 16));
 	bytes[4] = 0x00; // single dump to the edit buffer…
-	bytes[5] = 0x00; // …of slot A
+	bytes[5] = slot; // …of the selected slot (0–3 = A–D)
 	outlet(OUT_VST, ["sysexevent"].concat(bytes));
-	log("loaded " + what + " into slot A (" + bytes.length + " bytes sysex)");
+	log("loaded " + what + " into slot " + SLOTS[slot] + " (" + bytes.length + " bytes sysex)");
 	readTask.schedule(300);
 	loadResetTask.schedule(150);
 }
@@ -177,17 +237,9 @@ var morphOn = false;
 function setMorph(on) {
 	if (on === morphOn) return;
 	morphOn = on;
-	var b = P.getnamed("banks");
-	for (var i = 0; i < SKIN_BANKS.length; i++) {
-		var bk = SKIN_BANKS[i];
-		if (!bk.morph) continue;
-		var want = bankNames(bk), msg = ["edit", i, bk.name];
-		for (var t = 0; t < 8; t++) msg.push(t, want[t]);
-		b.message.apply(b, msg);
-	}
+	for (var i = 0; i < SKIN_BANKS.length; i++) if (SKIN_BANKS[i].morphKeys) editBank(i);
 	log("morph " + (on ? "on: encoders edit the morph amounts" : "off"));
-	bankFixed = {};
-	for (var k = 0; k < SKIN_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
+	recheckBanks();
 	screenDirty();
 }
 function banks() {
@@ -198,7 +250,7 @@ function banks() {
 	log("Live has " + n + " banks, the device defines " + SKIN_BANKS.length);
 	for (var x = n - 1; x >= SKIN_BANKS.length; x--) { b.message("delete", x); log("deleted extra bank " + (x + 1)); }
 	for (var m = n; m < SKIN_BANKS.length; m++) {
-		b.message.apply(b, ["new", m, SKIN_BANKS[m].name].concat(bankNames(SKIN_BANKS[m])));
+		b.message.apply(b, ["new", m, SKIN_BANKS[m].name].concat(bankNames(SKIN_BANKS[m]), "@buttons", bankButtons(SKIN_BANKS[m])));
 		log("created missing bank " + (m + 1) + " " + SKIN_BANKS[m].name);
 	}
 	for (var k = 0; k < SKIN_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
@@ -209,20 +261,23 @@ function checkBank(i, got) {
 	var bk = SKIN_BANKS[i];
 	if (!bk) return;
 	if (!rawLogged) { rawLogged = true; log("live.banks reply for bank 1: " + got.join(" | ")); }
-	got = got.slice(0, 8); // encoder slots (any button list follows them)
-	var want = bankNames(bk), bad = [];
-	for (var s = 0; s < 8; s++) {
-		var have = got[s] === undefined || got[s] === "" ? "-" : got[s];
+	// encoder slots, then the buttons if the reply has them (after "@buttons", or slots 9–16)
+	var at = got.indexOf("@buttons"), btns = at >= 0 ? got.slice(at + 1, at + 9) : got.length >= 16 ? got.slice(8, 16) : null;
+	var want = bankNames(bk), wantB = bankButtons(bk), bad = [], s, have;
+	for (s = 0; s < 8; s++) {
+		have = got[s] === undefined || got[s] === "" ? "-" : got[s];
 		if (have !== want[s]) bad.push((s + 1) + ": '" + have + "' not '" + want[s] + "'");
+	}
+	for (s = 1; btns && s < 8; s++) { // button 1 is Push's Back
+		have = btns[s] === undefined || btns[s] === "" ? "-" : btns[s];
+		if (have !== wantB[s]) bad.push("button " + (s + 1) + ": '" + have + "' not '" + wantB[s] + "'");
 	}
 	if (!bad.length) { log("bank " + (i + 1) + " " + bk.name + " ok"); return; }
 	if (bankFixed[i]) { log("bank " + (i + 1) + " " + bk.name + " STILL WRONG after fixing: " + bad.join(", ")); return; }
 	bankFixed[i] = true;
 	log("bank " + (i + 1) + " " + bk.name + " WRONG: " + bad.join(", ") + "; fixing");
-	var b = P.getnamed("banks"), msg = ["edit", i, bk.name];
-	for (var t = 0; t < 8; t++) msg.push(t, want[t]);
-	b.message.apply(b, msg);
-	b.message("getparameters", i); // check again
+	editBank(i);
+	P.getnamed("banks").message("getparameters", i); // check again
 }
 
 // ---------- Push hooks (push_focus.js) ----------
@@ -234,6 +289,7 @@ function pushViewState(vs) { screenDirty(); }  // push_focus.js also calls sendV
 // One picture per bank (js/skin_render.js), no text. Values go as plugin raw
 // values from 0; d = default before the plugin has answered.
 function rv(key, d) {
+	key = sk(key);
 	var p = byKey[key], v = values[key];
 	if (!p || v === undefined) return d;
 	if (p.role) return v;                 // sync on (0/1), clock division (0–6), toggle
@@ -262,7 +318,8 @@ function drawScreen(d) {
 	d.message("warn", nParams ? "" : "NodalRed2x not loaded"); // the only text ever drawn
 	var sc = bank && SCENES[bank.name], touched = viewState.EncodersTouched || [], hi = -1;
 	for (var k = 0; k < 8; k++) if (touched[k]) hi = k;
-	if (bank && bank.name === "Patches") d.message("scene", ["patches", hi, patchIndex(), loadedPatch].join(" "));
+	d.message("slot", SLOTS[slot]); // the slot letter in a corner of every bank
+	if (bank && bank.name === "Patches") d.message("scene", ["patches", hi, patchIndex(), loadedPatch[slot]].join(" "));
 	else if (sc) {
 		var args = [sc[0], hi];
 		for (var i = 0; i < sc[1].length; i++) args.push(rv(sc[1][i][0], sc[1][i][1]));

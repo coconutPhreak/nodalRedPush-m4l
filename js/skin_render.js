@@ -5,6 +5,7 @@
 //   setaccent r g b           track colour (0..1)
 //   warn <text…>              a problem (only "NodalRed2x not loaded"), "" clears
 //   scene <kind> <hi> v…      what to draw; hi = touched encoder (0–7) or -1
+//   slot <letter>             the selected slot (A–D), drawn small in the right margin of every bank
 //   bang                      draw and output "jit_matrix <name>" to [live.push]
 // Kinds and values (plugin raw values, from 0):
 //   osc    w1 w2 pitch fine fm pw mix sync
@@ -29,10 +30,11 @@ var X0 = 24, X1 = 936;
 var layer = new MGraphics(W, H);
 var outMatrix = new JitterMatrix(4, "char", W, H);
 
-var accent = [0.94, 0.6, 0.48], warning = "", kind = "none", hi = -1, v = [];
+var accent = [0.94, 0.6, 0.48], warning = "", kind = "none", hi = -1, v = [], slotName = "";
 var DIM = [0.22, 0.22, 0.21], MID = [0.45, 0.45, 0.43];
 
 function setaccent(r, g, b) { accent = [r, g, b]; }
+function slot(L) { slotName = String(L || ""); }
 function warn() { warning = arrayfromargs(arguments).join(" "); }
 // "scene kind hi v…" as separate atoms, or as one string "kind hi v…"
 function scene() {
@@ -238,6 +240,17 @@ function drawPatches() {
 	}
 }
 
+// the selected slot's letter, in the strip's right margin (right of X1, below Push's value text)
+function drawSlot() {
+	if (!slotName) return;
+	layer.select_font_face("Arial Bold");
+	layer.set_font_size(14);
+	rgb(accent);
+	var ext = layer.text_measure(slotName);
+	layer.move_to(W - 12 - ext[0] / 2, TOP + 12);
+	layer.show_text(slotName);
+}
+
 function bang() {
 	layer.identity_matrix();
 	rgb([0, 0, 0]);
@@ -254,6 +267,7 @@ function bang() {
 	else if (kind === "lfo") drawLfo1();
 	else if (kind === "lfo2") drawLfo2();
 	else if (kind === "patches") drawPatches();
+	drawSlot();
 	var img = new Image(layer);
 	img.tonamedmatrix(outMatrix.name);
 	outlet(0, "jit_matrix", outMatrix.name);

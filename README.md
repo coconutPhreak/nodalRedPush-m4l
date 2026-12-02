@@ -2,12 +2,15 @@
 
 A Push 3 skin for Nodal Red 2X (gearmulator's Nord Lead 2X emulation) on the
 latest Live 13 beta, Push 3 tethered. **`NodalRedPush.amxd`** is an instrument
-that runs NodalRed2x (VST3) inside its own `vst~` and puts slot A on Push:
+that runs NodalRed2x (VST3) inside its own `vst~` and puts its four slots
+(A–D) on Push:
 
 - **13 Push banks**, one panel section each, with on/off controls as check-mark
   buttons on the upper display row; the lower row stays Push's bank picker.
 - **Morph**: upper button 8 switches the encoders to their knobs' morph amounts.
-- **Patches**: browse and load your user patches into slot A, plus an Init button.
+- **Slots A–D**: Patches bank buttons 5–8 pick the slot every bank edits;
+  B–D can play along with A on MIDI channel 1 (layer, or split).
+- **Patches**: browse and load your user patches into the selected slot, plus an Init button.
 - **Screens**: a picture per bank (oscillator waves, filter curve, envelopes,
   LFOs, arp pattern) and a large patch list. No text overlay elsewhere.
 - Pressure / pedal, trigger and keyboard split settings.
@@ -15,7 +18,6 @@ that runs NodalRed2x (VST3) inside its own `vst~` and puts slot A on Push:
 Needs: Live 13 (beta), Push 3 tethered, the NodalRed2x VST3 from
 [gearmulator](https://github.com/dsp56300/gearmulator) (with its ROM), and
 NodalRed2x's Latency set to 2 blocks or more (see "vst~ CPU" below).
-Slots B–D aren't on Push yet.
 
 `M4L-PUSH-NOTES.md`, mentioned below, is the author's own notes on Push and
 Max for Live (not part of this repo).
@@ -259,10 +261,32 @@ Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
 `Off`. Unison Detune, Bend Range and Master Tune are performance settings
 (one value for all four slots, saved with the performance, not the patch).
 
+**Slots B–D (M4).** Every slot parameter and every per-slot performance
+setting has a Live parameter per slot (356 in all). Push shows the short
+name, which is the same in every slot ("Cutoff"; the slot is the letter on
+the screen). Long names must be unique, so B–D's are "B Cutoff", "C M F Rel",
+… (shortened to 12 characters, e.g. "B PulseWidth", "B Mor Trg Nt"); Live's
+automation lanes and the banks use those. Global settings stay single: Unison Detune,
+Bend Range, Master Tune, Split, Split Point, and Patch, Load, Init, Morph.
+On the **Patches** bank, upper buttons 5–8 are **Slot A**–**Slot D** (also
+A B C D on the device, right column): one is lit at a time, and turning the
+lit one off turns it back on. Picking a slot re-edits every bank in place
+(encoders and buttons, `live.banks edit … @buttons …`) to that slot's
+parameters, with Morph on or off as it is; the device panel shows only that
+slot's boxes (all four sets are stacked, the others hidden) and its title
+says the slot; the screen shows the slot letter in the strip's right margin
+on every bank; Load and Init load into it (single dump prog byte = slot,
+0–3), and the patch list's square marks the patch last loaded into it.
+Upper button 4 on Patches is the selected slot's **Play** (B–D; empty for A):
+on sets the slot's MIDI channel (performance "MIDI Ch B/C/D") to 1, the
+channel A and the device play on, so the slot layers with A, or splits with
+Keyboard **Split** / **Split Point**; off sets it back to its own channel
+(B 2, C 3, D 4). Play shows On whenever the slot's channel is 1.
+
 ### Steps
 
 1. **Load.** Empty MIDI track, drag in `NodalRedPush.amxd`. Console:
-   `init: 94 parameters in 13 banks`, `plugin has 2459 parameters`,
+   `init: 356 parameters in 13 banks`, `plugin has 2459 parameters`,
    `banks set: Oscillators, …`, `plugin runs in 64-sample blocks`. The
    device's boxes show the plugin's current patch (compare with
    **Open editor**).
@@ -290,6 +314,13 @@ Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
    one toggles it, the plugin follows. Button 1 stays Back; the lower row
    still picks banks. Console once: `live.banks reply for bank 1: …` (shows
    how Live reports buttons; send it to me).
+9. **Slots.** On Patches press Slot B: it lights, Slot A goes out, the screen
+   shows "B" on every bank, each bank's names start with "B " (buttons too:
+   "B Osc Sync"), and the device panel and title switch to slot B. Turn
+   Cutoff: the plugin's slot B changes. Load a patch: it goes into B. Press
+   Play: B sounds together with A (A must be on channel 1, the plugin's
+   default); off: only A. Morph on in slot B edits "B M …". Save, reopen: the
+   same slot is picked.
 
 Banks are stored in the device file (like Live's own devices), so Live loads
 them with the device. About 1 s after load the console shows `Live has 10

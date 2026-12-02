@@ -85,6 +85,30 @@ SYNC_DIVS = ["2/1", "1/1", "1/2", "1/4", "1/8", "1/8.", "1/16"]
 # shown value = raw + offset (bipolar knobs)
 OFFSET = {"O2Pitch": -60, "O2PitchFine": -64, "Mix": -64, "ModEnvLevel": -64}
 
+# ---------- slots B–D (M4) ----------
+# Every slot parameter (vst~ 1–68 for A, +68 per slot) and every performance
+# setting with an A–D variant (consecutive indexes) gets a Live parameter per
+# slot. Slot A keeps its names; B–D long names are "<letter> <name>" (keys
+# "<A key>_<letter>"; long names must be unique), with SLOT_SHORT so they stay
+# within Push's 12 characters. Their short names are slot A's name without the
+# letter (short names needn't be unique): Push may show those (test). Only the selected
+# slot's parameters are in the banks (the device re-edits them on a slot change).
+SLOTS = "ABCD"
+SLOT_SHORT = {
+    "M Osc2 Pitch": "M O2 Pitch", "M Osc2 Fine": "M O2 Fine", "M FM Amount": "M FM Amt",
+    "Pulse Width": "PulseWidth", "M PulseWidth": "M PlsWidth", "Osc2 KbdTrk": "O2 KbdTrk",
+    "M Resonance": "M Reso", "MEnv Attack": "MEnv Att", "MEnv Amount": "MEnv Amt",
+    "M LFO1 Rate": "M L1 Rate", "LFO1 Amount": "LFO1 Amt", "M LFO2 Rate": "M L2 Rate",
+    "M Arp Range": "M ArpRange", "Pedal Amount": "Pedal Amt", "Morph Trg Ch": "Mor Trg Ch",
+    "Morph Trg Note": "Mor Trg Nt",
+}
+# Patches bank buttons 5–8 pick the slot ("Slot A"…"Slot D", one lit at a time);
+# button 4 is the selected slot's "Play" (B–D): on sets the slot's MIDI channel
+# to 1 so it plays along with A (layer, or split with Keyboard Split); off sets
+# it back to its own channel (B 2, C 3, D 4).
+SLOT_BUTTON = "Slot "
+PLAY_NAME = "Play"
+
 # banks: one panel section per bank, never mixed. A section with more than 8
 # encoder controls continues in its own "… Other" bank.
 # (bank name, [(gearmulator name, Live name) on encoders 1–8, None = empty],
@@ -239,7 +263,10 @@ def load():
         params.append({"key": "Init", "live": "Init", "varname": "p_Init", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "init", "hex": init_patch()})
         banks.append({"name": "Patches", "keys": ["Patch", "Load", "Init"], "items": ["Patch"],
-                      "buttons": ["-", "Load", "Init", "-", "-", "-", "-", "-"], "morph": None})
+                      "buttons": ["-", "Load", "Init", "Play_B"] + ["Slot_" + L for L in SLOTS], "morph": None})
+    for s, L in enumerate(SLOTS):
+        params.append({"key": "Slot_" + L, "live": SLOT_BUTTON + L, "varname": "p_Slot_" + L, "idx": None,
+                       "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "slot", "slot": s})
     morph_button = {"key": "MorphEdit", "live": MORPH_BUTTON, "varname": "p_MorphEdit", "idx": None,
                     "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "morph"}
     params.append(morph_button)
@@ -251,11 +278,11 @@ def load():
                 enc.append("-"); morph.append("-")
                 continue
             p = add(*it)
-            keys.append(p["key"]); enc.append(p["live"])
+            keys.append(p["key"]); enc.append(p["key"])
             base = it[0].partition("/")[0]
             if base + "Sens" in meta and not it[0].count("/"):
                 q = add(base + "Sens", MORPH_NAME[base])
-                keys.append(q["key"]); morph.append(q["live"])
+                keys.append(q["key"]); morph.append(q["key"])
             else:
                 morph.append("-")
         btn = ["-"]
@@ -265,13 +292,68 @@ def load():
                 continue
             p = add(*it)
             assert len(p.get("items") or []) == 2, f"{it[0]}: a bank button needs exactly two values"
-            keys.append(p["key"]); btn.append(p["live"])
+            keys.append(p["key"]); btn.append(p["key"])
         has_morph = any(n != "-" for n in morph)
         btn = (btn + ["-"] * 8)[:8]
         if has_morph:
-            btn[7] = MORPH_BUTTON
+            btn[7] = "MorphEdit"
         banks.append({"name": bname, "keys": keys, "items": enc, "buttons": btn,
                       "morph": morph if has_morph else None})
+
+    # slots B–D: a copy of every per-slot parameter
+    for p in list(params):
+        if p["idx"] is None:
+            continue
+        base = p["key"].partition("_")[0]
+        if 1 <= p["idx"] <= 68:
+            step = 68                                   # "B <name>" = "A <name>" + 68
+            assert vname[p["idx"]] == "A " + base, base
+        elif base.endswith("A") and base[:-1] + "B" in meta:
+            step = 1                                    # PerfXxxA, PerfXxxB, … consecutive
+        else:
+            continue                                    # global performance setting
+        p["slot"], p["sib"] = 0, [p["key"]] + [p["key"] + "_" + L for L in SLOTS[1:]]
+        for s in range(1, 4):
+            L = SLOTS[s]
+            q = dict(p, key=p["sib"][s], varname="p_" + p["sib"][s], idx=p["idx"] + step * s, slot=s,
+                     live=L + " " + SLOT_SHORT.get(p["live"], p["live"]), short=p["live"])
+            if step == 68:
+                assert vname[q["idx"]] == L + " " + base, (base, L)
+            else:
+                assert meta[base[:-1] + L]["index"] == meta[base]["index"] + s, (base, L)
+            if "mate" in p:
+                q["mate"] = p["mate"] + "_" + L
+            params.append(q)
+    play = ["Play_" + L if s else None for s, L in enumerate(SLOTS)]
+    for s in range(1, 4):
+        base = "PerfMidiChannel" + SLOTS[s]
+        m = meta[base]
+        params.append({"key": play[s], "live": SLOTS[s] + " " + PLAY_NAME, "short": PLAY_NAME, "varname": "p_" + play[s],
+                       "idx": m["index"] + 9, "min": m["min"], "max": m["max"], "off": 0, "items": OFF_ON,
+                       "role": "play", "own": s, "slot": s, "sib": play})
+        assert vname[m["index"] + 9] == "MIDI Ch " + SLOTS[s]
+
+    # bank slots as keys per slot: name(key, slot) -> Live name, "-" if the slot has none
+    by = {p["key"]: p for p in params}
+
+    def name(k, s):
+        if k in (None, "-"):
+            return "-"
+        p = by[k]
+        if "sib" in p:
+            return by[p["sib"][s]]["live"] if p["sib"][s] else "-"
+        return p["live"]
+    for b in banks:
+        b["encKeys"] = [None if k == "-" else k for k in (b["items"] + ["-"] * 8)[:8]]
+        b["btnKeys"] = [None if k == "-" else k for k in (b["buttons"] + ["-"] * 8)[:8]]
+        b["morphKeys"] = [None if k == "-" else k for k in (b["morph"] + ["-"] * 8)[:8]] if b["morph"] else None
+        # stored with the device: slot A, morph off
+        b["items"] = [name(k, 0) for k in b["encKeys"]]
+        b["buttons"] = [name(k, 0) for k in b["btnKeys"]]
+        b["morph"] = [name(k, 0) for k in b["morphKeys"]] if b["morphKeys"] else None
+        for s in range(4):
+            for k in b["encKeys"] + b["btnKeys"] + (b["morphKeys"] or []):
+                assert s == 0 or k is None or "sib" not in by[k] or len(name(k, s)) <= 12, name(k, s)
     names = [p["live"] for p in params]
     assert len(set(names)) == len(names), "Live parameter names must be unique"
     sens = [p for p in params if p["key"].endswith("Sens")]
