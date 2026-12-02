@@ -242,8 +242,28 @@ set to `00 00` (edit buffer, slot A; gearmulator `n2xstate.cpp` accepts single
 dumps only for the edit buffer) as a `vst~` `sysexevent`, then reads the
 plugin's values back. The screen lists the names around the selected one in large
 text over the whole strip (Push hides its own encoder labels and values on
-this bank only); a square marks the patch last loaded. The list is read when the device is built:
-after saving new patches in the plugin, run `tools/build.py --install` again.
+this bank only); a square marks the patch last loaded. The device reads the list itself
+(`js/user_patches.js`: the `.syx` file, names matched by the MD5 of each dump's
+data) when it loads and each time Push goes to the Patches bank, so patches
+you save in the plugin show up without rebuilding the device; the console
+logs `user patches: N from …` when the list changes. The patch manager folder
+is found from the device's own path (`/Users/<name>/…`), else the building
+machine's; if neither can be read, the list built into the device is used.
+Patch's range is 1–512 and the device holds it at the list's last patch.
+
+**Save.** Upper button 4 on Patches saves the selected slot as a new patch,
+"Push 001", "Push 002", … (one `.syx` single dump per file, so you can rename
+them in Finder) in `~/Documents/The Usual Suspects/NodalRed2x/NodalRedPush
+Patches/`. `tools/build.py --install` creates that folder (Max can't create
+folders). The list shows them after the user bank's patches, and the new one
+is selected and marked as the slot's patch. To see them in the plugin too, add
+the folder to the plugin's patch manager. The device builds the dump itself
+from the plugin's values (it reads them back first): the byte layout is
+gearmulator's `singledump` description (`dump_layout()` in
+`tools/skin_params.py`; Sync and Ring Mod share a byte, morph amounts are
+two's complement). Every user bank patch decodes in range and re-encodes byte
+for byte. It never writes to the plugin's own User Bank, which the plugin
+keeps in memory and rewrites itself.
 Factory patches (ROM) aren't included.
 
 **Morph.** The 25 morph amounts (gearmulator's `…Sens`, −128…+127: how far
@@ -280,7 +300,7 @@ slot's boxes (all four sets are stacked, the others hidden) and its title
 says the slot; the screen shows the slot letter in the strip's right margin
 on every bank; Load and Init load into it (single dump prog byte = slot,
 0–3), and the patch list's square marks the patch last loaded into it.
-Upper button 4 on Patches is the selected slot's **Play** (B–D; empty for A):
+Upper button 2 on **Keyboard** (next to Split) is the selected slot's **Play** (B–D; empty for A):
 on sets the slot's MIDI channel (performance "MIDI Ch B/C/D") to 1, the
 channel A and the device play on, so the slot layers with A, or splits with
 Keyboard **Split** / **Split Point**; off sets it back to its own channel

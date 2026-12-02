@@ -29,6 +29,7 @@ for (var i = 0; i < SKIN_PARAMS.length; i++) {
 	if (sp.idx !== null) (byIdx[sp.idx] = byIdx[sp.idx] || []).push(sp); // the Morph button isn't a plugin value
 }
 var values = {};       // key -> shown value (menu index, or raw + offset)
+var rawByIdx = {};     // plugin index -> raw value (as the plugin has it; Save builds the patch from these)
 var nParams = 0, blockSize = 0;
 var infoTask = new Task(function () { outlet(OUT_VST, "dspinfo"); }, this);
 
@@ -36,6 +37,7 @@ function init() {
 	log("init: " + SKIN_PARAMS.length + " parameters in " + SKIN_BANKS.length + " banks");
 	outlet(OUT_VST, "get", -4);
 	readall();
+	rescanPatches();
 	ensureBanks();
 	infoTask.schedule(1000);
 	setupPush();
@@ -79,12 +81,16 @@ function pv(key, v) {
 	if (values[key] === v) return;
 	values[key] = v;
 	if (p.role === "morph") { setMorph(v > 0); return; }
-	if (p.role === "patch") { screenDirty(); return; }           // picks; Load loads
+	if (p.role === "patch") {                                     // picks; Load loads
+		if (v > PATCHES.length && PATCHES.length) { setParam(key, PATCHES.length); return; } // the range is wider than the list
+		screenDirty(); return;
+	}
 	if (p.role === "load") { if (v > 0) loadPatch(patchIndex()); return; }
 	if (p.role === "init") { if (v > 0) loadInit(p); return; }
+	if (p.role === "save") { if (v > 0) startSave(); return; }
 	if (p.role === "slot") { pickSlot(p.slot, v > 0); return; }
 	var raw = liveToRaw(p);
-	if (raw !== null && raw !== undefined) outlet(OUT_VST, p.idx, toNorm(p, raw));
+	if (raw !== null && raw !== undefined) { rawByIdx[p.idx] = raw; outlet(OUT_VST, p.idx, toNorm(p, raw)); }
 	screenDirty();
 }
 
@@ -99,6 +105,7 @@ function param() {
 	var ps = byIdx[i];
 	if (!ps) return;
 	var raw = rawOf(ps[0], a[1]);
+	rawByIdx[i] = raw;
 	for (var k = 0; k < ps.length; k++) {
 		var p = ps[k], v = rawToLive(p, raw);
 		if (v === null || values[p.key] === v) continue; // our own change echoed back
@@ -187,14 +194,60 @@ function showSlot() {
 function sk(key) { var p = byKey[key]; return p && p.sib && p.sib[slot] ? p.sib[slot] : key; }
 
 // ---------- patches (M3): Patches bank, encoder 1 picks (a number 1..N), upper button 2 loads ----------
-// A user patch (SKIN_PATCHES, from the plugin's User_Bank.syx) is a single
-// dump F0 33 dev 04 <bank> <prog> … F7. Bytes 4–5 become 00 00 (edit buffer,
-// slot A) and it goes to the plugin as a sysexevent. Its parameters then
-// report back; a full read follows to be sure.
+// A user patch (from the plugin's User_Bank.syx) is a single dump
+// F0 33 dev 04 <bank> <prog> … F7. Bytes 4–5 become 00 <slot> (edit buffer of
+// the selected slot) and it goes to the plugin as a sysexevent. Its parameters
+// then report back; a full read follows to be sure.
+// The list is read from the patch manager's files (user_patches.js) when the
+// device loads and each time Push goes to the Patches bank, so newly saved
+// patches show up; the list built into the device (SKIN_PATCHES) is the
+// fallback when the files can't be read.
+function hexBytes(hex) { var b = []; for (var k = 0; k < hex.length; k += 2) b.push(parseInt(hex.substr(k, 2), 16)); return b; }
+var PATCHES = SKIN_PATCHES.map(function (p) { return { name: p.name, bytes: hexBytes(p.hex) }; });
+var patchesRead = false, savedCount = -1;
+// Save (Patches upper button 4): read the slot back from the plugin, then
+// write it as the next "Push NNN" (user_patches.js) and select it in the list
+var saveTask = new Task(function () {
+	var bytes = encodeDump(slot, function (i) { return rawByIdx[i] === undefined ? 0 : rawByIdx[i]; });
+	var name = savePatch(bytes, PATCHES);
+	if (!name) { log("SAVE FAILED: can't write in " + saveDir() + " (does the folder exist? build.py --install makes it)"); return; }
+	log("saved slot " + SLOTS[slot] + " as " + name + " in " + saveDir());
+	rescanPatches();
+	for (var i = 0; i < PATCHES.length; i++) if (PATCHES[i].name === name) { setParam("Patch", i + 1); loadedPatch[slot] = i; }
+	screenDirty();
+}, this);
+function startSave() {
+	if (!nParams) { log("save: NodalRed2x isn't loaded"); loadResetTask.schedule(150); return; }
+	readall();                 // fresh values first (they come back within a few ms)
+	saveTask.schedule(400);
+	loadResetTask.schedule(150);
+}
+function rescanPatches() {
+	var r = readUserPatches();
+	if (r !== null) {
+		var sv = readSavedPatches();
+		if (sv.length !== savedCount) log("saved patches: " + sv.length + " in " + saveDir());
+		savedCount = sv.length;
+		r = r.concat(sv);
+	}
+	if (r === null) {
+		if (!patchesRead) log("user patches: can't read User_Bank.syx (" + patchDirs().join(", ") + "); using the " + PATCHES.length + " built in");
+	} else {
+		var changed = !patchesRead || r.length !== PATCHES.length;
+		for (var i = 0; !changed && i < r.length; i++) changed = r[i].name !== PATCHES[i].name || r[i].bytes.join() !== PATCHES[i].bytes.join();
+		PATCHES = r;
+		if (changed) log("user patches: " + r.length + " from " + userPatchPath);
+	}
+	patchesRead = true;
+	var d = P.getnamed("draw");
+	if (d) d.message.apply(d, ["patchnames"].concat(PATCHES.map(function (p) { return p.name; })));
+	if (values.Patch > PATCHES.length && PATCHES.length) setParam("Patch", PATCHES.length);
+	screenDirty();
+}
 var loadedPatch = [-1, -1, -1, -1]; // per slot
 var readTask = new Task(function () { readall(); }, this);
 var loadResetTask = new Task(function () {
-	var names = ["Load", "Init"];
+	var names = ["Load", "Init", "Save"];
 	for (var n = 0; n < names.length; n++) {
 		if (!values[names[n]]) continue;
 		values[names[n]] = 0;
@@ -203,7 +256,7 @@ var loadResetTask = new Task(function () {
 	}
 }, this);
 // Init button: load the device's own init patch (built in from maps/init_patch.syx)
-function loadInit(p) { sendPatch(p.hex, "init (built in)"); loadedPatch[slot] = -1; screenDirty(); }
+function loadInit(p) { sendPatch(hexBytes(p.hex), "init (built in)"); loadedPatch[slot] = -1; screenDirty(); }
 // On the Patches bank the screen's list is the picker: Push hides its own
 // encoder labels and values there (request_view_state_change), so the list
 // can use the whole strip. Other banks: push_focus.js's VIEW_WANT.
@@ -216,15 +269,14 @@ function onPatchesBank() { var bk = SKIN_BANKS[viewState.BankIndex]; return !!bk
 function viewWantHook() { return onPatchesBank() ? VIEW_PATCHES : VIEW_WANT; }
 function patchIndex() { return values.Patch === undefined ? 0 : values.Patch - 1; } // Patch shows 1..N
 function loadPatch(i) {
-	var pt = SKIN_PATCHES[i];
+	var pt = PATCHES[i];
 	if (!pt) return;
-	sendPatch(pt.hex, "patch " + (i + 1) + " " + pt.name);
+	sendPatch(pt.bytes, "patch " + (i + 1) + " " + pt.name);
 	loadedPatch[slot] = i;
 	screenDirty();
 }
-function sendPatch(hex, what) {
-	var bytes = [];
-	for (var k = 0; k < hex.length; k += 2) bytes.push(parseInt(hex.substr(k, 2), 16));
+function sendPatch(src, what) {
+	var bytes = src.slice(0);
 	bytes[4] = 0x00; // single dump to the edit buffer…
 	bytes[5] = slot; // …of the selected slot (0–3 = A–D)
 	outlet(OUT_VST, ["sysexevent"].concat(bytes));
@@ -286,7 +338,11 @@ function checkBank(i, got) {
 // ---------- Push hooks (push_focus.js) ----------
 function pushInput(name, v) {}
 function pushActive(on) { screenDirty(); }
-function pushViewState(vs) { screenDirty(); }  // push_focus.js also calls sendViewState() on each change
+var lastBank = -1;
+function pushViewState(vs) {
+	if (viewState.BankIndex !== lastBank) { lastBank = viewState.BankIndex; if (onPatchesBank()) rescanPatches(); }
+	screenDirty();
+}  // push_focus.js also calls sendViewState() on each change
 
 // ---------- screen ----------
 // One picture per bank (js/skin_render.js), no text. Values go as plugin raw

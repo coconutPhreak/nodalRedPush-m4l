@@ -14,7 +14,8 @@
 //   modenv a d amount
 //   lfo    rate div amount wave syncOn          (LFO 1)
 //   lfo2   rate div dest range syncOn            (LFO 2 / arp)
-//   patches selected loaded                      (names: SKIN_PATCH_NAMES from the prelude)
+//   patches selected loaded                      (names: SKIN_PATCH_NAMES, built in, then from "patchnames n…")
+//   patchnames <name…>        the patch list
 //   none
 autowatch = 1;
 inlets = 1;
@@ -34,6 +35,8 @@ var accent = [0.94, 0.6, 0.48], warning = "", kind = "none", hi = -1, v = [], sl
 var DIM = [0.22, 0.22, 0.21], MID = [0.45, 0.45, 0.43];
 
 function setaccent(r, g, b) { accent = [r, g, b]; }
+// the patch list, sent by the device script whenever it reads the user bank
+function patchnames() { SKIN_PATCH_NAMES = arrayfromargs(arguments).map(String); }
 function slot(L) { slotName = String(L || ""); }
 function warn() { warning = arrayfromargs(arguments).join(" "); }
 // "scene kind hi v…" as separate atoms, or as one string "kind hi v…"

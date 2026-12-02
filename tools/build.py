@@ -364,15 +364,18 @@ def build_skin():
     parameters as Live parameters in six Push banks. The encoders edit those
     parameters natively; the script passes changes to the plugin and sets the
     parameters (without output) when the plugin changes."""
-    from skin_params import load, patches
+    from skin_params import load, patches, PATCH_DIR, SAVE_SUBDIR, dump_layout
     params, banks = load()
     pats = patches()
     name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalSkinRender.js"
-    bundle(script, ["push_focus.js", "skin_main.js"],
+    bundle(script, ["push_focus.js", "user_patches.js", "skin_main.js"],
            f"var DEVICE_NAME = {json.dumps(name)};\n"
            f"var SKIN_PARAMS = {json.dumps(params)};\n"
            f"var SKIN_BANKS = {json.dumps(banks)};\n"
-           f"var SKIN_PATCHES = {json.dumps(pats)};\n")
+           f"var SKIN_PATCHES = {json.dumps(pats)};\n"
+           f"var PATCH_DIR_BUILT = {json.dumps(str(PATCH_DIR) + '/')};\n"
+           f"var SAVE_SUBDIR = {json.dumps(SAVE_SUBDIR)};\n"
+           f"var SKIN_DUMP = {json.dumps(dump_layout())};\n")
     bundle(render, ["skin_render.js"], f"var SKIN_PATCH_NAMES = {json.dumps([x['name'] for x in pats])};\n")
     p = Patch(name, INSTRUMENT, (1290, 169))
     p.banks = banks  # stored in the device file: Live loads them with the device
@@ -491,6 +494,10 @@ def main():
     for p in patches:
         p.write()
     if a.install:
+        from skin_params import SAVE_DIR
+        if SAVE_DIR.parent.exists():
+            SAVE_DIR.mkdir(exist_ok=True)  # the device saves patches here and can't create folders
+            print("saved patches go to", SAVE_DIR)
         dst = Path(a.install).expanduser() / INSTALL_SUBDIR
         dst.mkdir(parents=True, exist_ok=True)
         for p in patches:

@@ -167,12 +167,48 @@ BANKS = [
 # names in User_Bank.syx.json, keyed "prog|<position>|hash|<md5 of the data
 # between header and F7>". Read at build time.
 PATCH_DIR = Path.home() / "Documents/The Usual Suspects/NodalRed2x/patchmanager"
+PATCH_MAX = 512  # the Patch number's range; the device clamps it to the list
 
 
 # The Patches bank's Init button loads this patch, kept in the project (a copy
 # of the user bank's "init", patch 5, made 2026-12-03), so it doesn't depend on
 # the user bank.
 INIT_PATCH_FILE = ROOT / "maps/init_patch.syx"
+
+
+# Saved patches (Save button): one single dump per file, "Push NNN.syx", in
+# this folder next to the plugin's patch manager (created by build.py
+# --install; the device can't create folders). Add it to the plugin's patch
+# manager as a folder to see them there too.
+SAVE_SUBDIR = "NodalRedPush Patches"
+SAVE_DIR = PATCH_DIR.parent / SAVE_SUBDIR
+
+
+def dump_layout():
+    """The single dump's 132 data bytes (after F0 33 dev 04 bank prog) from
+    gearmulator's description: per byte a list of [slot A vst~ index, part]:
+    "lo" (low nibble), "hi" (bits 4–7 as the low nibble), or [mask, shift] (a
+    bit field; Sync bit 0 and RingMod bit 1 share one byte). Signed values
+    (morph amounts) are bytes in two's complement. Checked: all user bank
+    patches decode in range and re-encode byte for byte."""
+    import re
+    t = (ROOT / "maps/source_parameterDescriptions_n2x.json").read_text()
+    i = t.index('"singledump"'); j = t.index("]", i)
+    ents = [dict(re.findall(r'"(\w+)"\s*:\s*"?(\w+)"?', e)) for e in re.findall(r"\{([^{}]*)\}", t[i:j])][6:-1]
+    vidx = {}
+    for line in (ROOT / "maps/vst_params_n2x.tsv").read_text().splitlines()[1:]:
+        a, name = line.split("\t")[:2]
+        vidx[name.strip()] = int(a)
+    out = []
+    for e in ents:
+        part = "lo" if e.get("mask") == "f" else "hi" if "shiftL" in e else [int(e["mask"]), int(e["shift"])]
+        item = [vidx["A " + e["name"]], part]
+        if isinstance(part, list) and part[1] > 0:
+            out[-1].append(item)
+        else:
+            out.append([item])
+    assert len(out) == 132, len(out)
+    return out
 
 
 def init_patch():
@@ -256,18 +292,22 @@ def load():
 
     # Patches bank (first): encoder 1 picks a patch, upper button 2 "Load" loads it into slot A
     pats = patches()
-    if pats:
+    if True:  # always: the device reads the user bank while it runs, even if the build machine has none
         # a number 1..N, not a menu: Push draws a menu's names as a horizontal list, which
         # doubled the screen's own vertical list (seen on Push)
+        # range 1..PATCH_MAX: the device reads the user bank while it runs, so the list can grow
         params.append({"key": "Patch", "live": "Patch", "varname": "p_Patch", "idx": None, "min": 0,
-                       "max": len(pats) - 1, "off": 1, "role": "patch"})
+                       "max": max(PATCH_MAX, len(pats)) - 1, "off": 1, "role": "patch"})
         params.append({"key": "Load", "live": "Load", "varname": "p_Load", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "load"})
         # upper button 3 "Init" loads the device's own copy of an init patch (INIT_PATCH_FILE)
         params.append({"key": "Init", "live": "Init", "varname": "p_Init", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "init", "hex": init_patch()})
-        banks.append({"name": "Patches", "keys": ["Patch", "Load", "Init"], "items": ["Patch"],
-                      "buttons": ["-", "Load", "Init", "Play_B"] + ["Slot_" + L for L in SLOTS], "morph": None})
+        # upper button 4 "Save" saves the selected slot as a new patch (SAVE_DIR)
+        params.append({"key": "Save", "live": "Save", "varname": "p_Save", "idx": None, "min": 0, "max": 1,
+                       "off": 0, "items": OFF_ON, "role": "save"})
+        banks.append({"name": "Patches", "keys": ["Patch", "Load", "Init", "Save"], "items": ["Patch"],
+                      "buttons": ["-", "Load", "Init", "Save"] + ["Slot_" + L for L in SLOTS], "morph": None})
     for s, L in enumerate(SLOTS):
         params.append({"key": "Slot_" + L, "live": SLOT_BUTTON + L, "varname": "p_Slot_" + L, "idx": None,
                        "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "slot", "slot": s})
@@ -331,6 +371,9 @@ def load():
                 q["mate"] = p["mate"] + "_" + L
             params.append(q)
     play = ["Play_" + L if s else None for s, L in enumerate(SLOTS)]
+    kb = next(b for b in banks if b["name"] == "Keyboard")
+    assert kb["buttons"][1] == "-"
+    kb["buttons"][1] = play[1]  # Keyboard upper button 2: the selected slot's Play, next to Split
     for s in range(1, 4):
         base = "PerfMidiChannel" + SLOTS[s]
         m = meta[base]
