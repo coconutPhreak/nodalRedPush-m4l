@@ -13,6 +13,8 @@ Read `~/Projects/m4l/M4L-PUSH-NOTES.md` before changing anything Push-related.
 | `js/push_focus.js` | Push on Live 13: find, focus (viewed + inside + device on), grab / watch, view state, screen calls |
 | `js/render.js` | Renderer: the only code that talks to the Push display (bundled as `NodalRender.js`) |
 | `js/nodal_m0.js` | M0 test device logic (native: MIDI effect before NodalRed2x) |
+| `js/skin_main.js` | The skin (M1): slot A parameters ↔ plugin, banks, screen (bundled as `NodalRedPush.js`) |
+| `tools/skin_params.py` | Slot A parameter table: banks, Live names, vst~ indexes, value names |
 | `js/vst_host.js` | vst~ test device logic (NodalRed2x inside the device, bundled as `NodalPushVst.js`) |
 | `maps/n2x_params.json` | All 158 NodalRed2x parameters (66 patch + performance / global) with CC numbers, panel regions and value lists |
 | `maps/source_parameterDescriptions_n2x.json` | The gearmulator file it was made from |
@@ -25,6 +27,8 @@ python3 tools/build.py --install "$HOME/Music/Ableton/User Library/m4l devices"
 
 ## Design rules (from the Push notes)
 
+- Upper display row = `Track_State_Buttons` (button 1 is Push's Back), lower
+  row = `Track_Select_Buttons` (Push's bank picker): never grab the lower row.
 - Take controls only while Push shows this device **and** you're inside it
   (`view_state.ButtonsVisible`) **and** the device is on. Never grab the jog
   wheel, display button 1 (Back) or the nudges.
@@ -155,3 +159,85 @@ removes the extra cost (about 10 % lower; 1 block brings it back). It's a
 global plugin setting (`~/Documents/The Usual Suspects/NodalRed2x/config/NodalRed2x.xml`,
 `latencyBlocks`), so it survives Set reloads and also applies to NodalRed2x
 on a track. Use 2: about 2.7 ms of extra delay at 48 kHz.
+
+## M1: slot A editor (`NodalRedPush.amxd`)
+
+NodalRed2x inside `vst~` (state kept by `vst~`, plugin Latency 2). Slot A's
+43 main parameters plus 5 performance settings (shown as 7 controls) are Live parameters in ten banks: one panel section per
+bank, never mixed; a section with more than 8 encoder controls would continue
+in an "… Other" bank. Controls with exactly two values (off/on) are the
+bank's **display buttons** (upper row, buttons 2–8, stored with the bank the
+way Ableton's Looplet does it): Push shows them with a check mark above the
+button and toggles them itself; nothing is grabbed. Button 1 stays Push's
+Back.
+
+| Bank | Encoders | Upper buttons 2–4 |
+|---|---|---|
+| Oscillators | Osc1 Wave, Osc2 Wave, Osc2 Pitch, Osc2 Fine, FM Amount, Pulse Width, Osc Mix | Osc Sync, Ring Mod, Osc2 KbdTrk |
+| Filter | Cutoff, Resonance, Filt Type, FEnv Amount, Key Track | Velocity, Distortion |
+| Filter Env | Attack, Decay, Sustain, Release | |
+| Amp Env | Attack, Decay, Sustain, Release | |
+| Mod Env | Attack, Decay, Amount, Dest | |
+| LFO 1 | Rate, Clock, Amount, Wave, Dest | LFO1 Sync |
+| LFO 2 / Arp | Rate, Clock, Dest, Arp Range | LFO2 Sync |
+| Voice | Voice Mode, Glide, Unison Detune | Auto Glide (over Glide), Unison (over Unison Detune) |
+| Keyboard | Octave, Wheel Dest, Bend Range | |
+| Output | Gain, Master Tune | |
+
+The screen draws no text (Push's own rows show the bank, names and values).
+On Filter Env and Amp Env it draws that envelope with the touched stage lit;
+the only text ever drawn is "NodalRed2x not loaded" if the plugin fails.
+
+The encoders edit the Live parameters, Push shows names
+and values, the device passes changes to the plugin. Changes made in the
+plugin's own window set the Live parameters (no feedback loop). Menu value
+names come from the plugin panel's labels; `Dest 4/5`, `Arp 9` are values the panel
+doesn't label. LFO2 Dest lists the arp modes first (Down, Up, Up/Dn, Random,
+Echo, 9: the panel's ARP section), then Amp, Osc 1+2, Filter. LFO1/LFO2 Sync
+(button) and Clock (2/1 … 1/16) together set the plugin's one LFO sync value
+(performance, slot A): Sync off sends Off, on sends the Clock division.
+Auto Glide (the plugin's `Auto`, range 0–4) is an on/off LED on the panel:
+On sends 1, any value above 0 shows On.
+Names on Push's icon list (see M4L-PUSH-NOTES) are avoided: `Filt Type`,
+`Osc Sync`. Filt Type's sixth value has no panel LED and is shown as
+`Off`. Unison Detune, Bend Range and Master Tune are performance settings
+(one value for all four slots, saved with the performance, not the patch).
+
+### Steps
+
+1. **Load.** Empty MIDI track, drag in `NodalRedPush.amxd`. Console:
+   `init: 50 parameters in 10 banks`, `plugin has 2459 parameters`,
+   `banks set: Oscillators, …`, `plugin runs in 64-sample blocks`. The
+   device's boxes show the plugin's current patch (compare with
+   **Open editor**).
+2. **Banks.** Show the device on Push and press the jog wheel to go in. The
+   lower row lists the ten banks; the jog wheel turns through them. Any extra
+   bank (e.g. one named after the device, or "Parameters")?
+3. **Encoders.** On each bank turn every encoder: the sound changes, the
+   plugin's window follows, Push shows the right name and value (menus as
+   words). Filter Env and Amp Env banks: the screen draws that envelope,
+   the touched stage lit.
+4. **Plugin → Push.** Turn knobs and press buttons in the plugin's window,
+   and load a patch there: the device boxes and Push's values follow.
+5. **Menus.** Check the names against the plugin panel: Osc waves, Filter
+   Type, Key Track, LFO 1 wave and destination, Mod env destination, Wheel
+   destination, Voice Mode, LFO 2 destination, Octave. Note any that are off
+   by one or wrong.
+6. **Automation.** Record a Cutoff move in a clip or in arrangement; play it
+   back: the plugin follows.
+7. **State.** Change the sound, save, close, reopen: same sound, same
+   values on the device and on Push. Same with a device preset.
+
+8. **Upper display buttons** (the row under the knobs). On Oscillators,
+   Filter and Voice, buttons 2–4 show the on/off controls with a check mark
+   (Sync, Ring Mod, Osc2 KbdTrk / Velocity, Distortion / Unison); pressing
+   one toggles it, the plugin follows. Button 1 stays Back; the lower row
+   still picks banks. Console once: `live.banks reply for bank 1: …` (shows
+   how Live reports buttons; send it to me).
+
+Banks are stored in the device file (like Live's own devices), so Live loads
+them with the device. About 1 s after load the console shows `Live has 10
+banks, the device defines 10` and `bank N <name> ok` for each, or `WRONG: …;
+fixing` if a Set brought back an old list.
+
+Send back the console lines and anything wrong, especially menu names.

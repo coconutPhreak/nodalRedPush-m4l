@@ -1,0 +1,179 @@
+// Nodal Red Push Skin — M1: slot A editor.
+// NodalRed2x runs inside [vst~], which also keeps the plugin's whole state
+// (it's a hidden Live parameter). Slot A's main parameters plus Unison Detune, Bend Range, Master Tune
+// and the two LFO syncs (50 Live parameters) are in ten [live.banks] banks: Push's lower row and jog wheel pick
+// the bank, the encoders edit the parameters natively (nothing is grabbed),
+// and Push shows names and values itself.
+//   Live parameter -> pv(key, value) -> plugin (normalized 0..1)
+//   plugin change  -> param(index, n) -> Live parameter "set" (no output, no loop)
+// push_focus.js is bundled in front; SKIN_PARAMS / SKIN_BANKS come from
+// tools/skin_params.py.
+autowatch = 1;
+inlets = 1;
+outlets = 1; // 0: -> [vst~]
+
+var OUT_VST = 0;
+var PLUGIN = "NodalRed2x";
+
+// Nothing is grabbed. The encoders edit our Live parameters through the
+// banks; two-value controls are the banks' display buttons (upper row,
+// buttons 2–8), which Push shows with a check mark and toggles itself.
+// Navigation is only watched (logged).
+var GRAB = [];
+var WATCH = ["Jogwheel_Press", "Jogwheel_Left_nudge", "Track_State_Button0"];
+
+var byKey = {}, byIdx = {}; // byIdx: plugin index -> [Live parameters] (an LFO sync is two)
+for (var i = 0; i < SKIN_PARAMS.length; i++) {
+	var sp = SKIN_PARAMS[i];
+	byKey[sp.key] = sp;
+	(byIdx[sp.idx] = byIdx[sp.idx] || []).push(sp);
+}
+var values = {};       // key -> shown value (menu index, or raw + offset)
+var nParams = 0, blockSize = 0;
+var infoTask = new Task(function () { outlet(OUT_VST, "dspinfo"); }, this);
+
+function init() {
+	log("init: " + SKIN_PARAMS.length + " parameters in " + SKIN_BANKS.length + " banks");
+	outlet(OUT_VST, "get", -4);
+	readall();
+	ensureBanks();
+	infoTask.schedule(1000);
+	setupPush();
+}
+
+// ---------- values: plugin <-> Live parameters ----------
+// normalized = (raw - min) / (max - min). Live value -> raw:
+//   plain: raw = value - off; reordered menu: raw = order[value];
+//   on/off LED (tog): raw = on ? 1 : 0;
+//   LFO sync pair: raw = on ? 1 + division : 0 (division alone sends nothing while off)
+function toNorm(p, raw) { return Math.max(0, Math.min(1, (raw - p.min) / (p.max - p.min))); }
+function rawOf(p, n) { return Math.round(n * (p.max - p.min)) + p.min; }
+function liveToRaw(p) {
+	var v = values[p.key];
+	if (p.role === "tog") return v ? 1 : 0;
+	if (p.role === "on") return v ? 1 + (values[p.mate] || 0) : 0;
+	if (p.role === "div") return values[p.mate] ? 1 + v : null;
+	if (p.order) return p.order[v];
+	return v - p.off;
+}
+function rawToLive(p, raw) {
+	if (p.role === "on" || p.role === "tog") return raw > 0 ? 1 : 0;
+	if (p.role === "div") return raw > 0 ? raw - 1 : null; // off: keep the division
+	if (p.order) { var k = p.order.indexOf(raw); return k < 0 ? null : k; }
+	return raw + p.off;
+}
+
+// Device button too: read every slot A value from the plugin into the parameters.
+function readall() { for (var i = 0; i < SKIN_PARAMS.length; i++) outlet(OUT_VST, "get", SKIN_PARAMS[i].idx); }
+
+// [live.numbox] / [live.menu] -> [prepend pv key]: Push, automation, a Set or
+// preset load, or a click on the device.
+function pv(key, v) {
+	var p = byKey[key];
+	if (!p) return;
+	v = Math.round(v);
+	if (values[key] === v) return;
+	values[key] = v;
+	var raw = liveToRaw(p);
+	if (raw !== null && raw !== undefined) outlet(OUT_VST, p.idx, toNorm(p, raw));
+	screenDirty();
+}
+
+// [vst~] outlet 3: get replies, and "index value" whenever a plugin parameter
+// changes (its own editor, a patch change, or our own pv echoed back).
+function param() {
+	var a = arrayfromargs(arguments), i = a[0] | 0;
+	if (i < 0) {
+		if (i === -4) { nParams = a[1] | 0; log("plugin has " + nParams + " parameters" + (nParams ? "" : ": NodalRed2x didn't load")); }
+		return;
+	}
+	var ps = byIdx[i];
+	if (!ps) return;
+	var raw = rawOf(ps[0], a[1]);
+	for (var k = 0; k < ps.length; k++) {
+		var p = ps[k], v = rawToLive(p, raw);
+		if (v === null || values[p.key] === v) continue; // our own change echoed back
+		values[p.key] = v;
+		var o = P.getnamed(p.varname);
+		if (o) o.message("set", v);
+	}
+	screenDirty();
+}
+
+function blocksize(n) { blockSize = n | 0; log("plugin runs in " + blockSize + "-sample blocks"); screenDirty(); }
+
+// ---------- banks: one per page, Push's lower row and jog wheel pick them ----------
+// The six banks are stored in the device file (tools/build.py), so Live loads
+// them with the device. About 1 s after load the script reads them back
+// ("getparameters"), logs ok / WRONG per bank, and fixes a wrong bank once
+// (a saved Set can bring back an older list). live.banks "edit" takes
+// slot/name PAIRS; "new" takes a plain list.
+var bankFixed = {};
+var verifyTask = new Task(function () { P.getnamed("banks").message("getcount"); }, this);
+function ensureBanks() { bankFixed = {}; verifyTask.schedule(1000); }
+function bankNames(bk) { var a = []; for (var s = 0; s < 8; s++) a.push(bk.items[s] === undefined ? "-" : bk.items[s]); return a; }
+function banks() {
+	var a = arrayfromargs(arguments), b = P.getnamed("banks");
+	if (a[0] === "parameters") { checkBank(a[1] | 0, a.slice(2).map(String)); return; }
+	if (a[0] !== "count") return;
+	var n = Number(a[1]) || 0;
+	log("Live has " + n + " banks, the device defines " + SKIN_BANKS.length);
+	for (var x = n - 1; x >= SKIN_BANKS.length; x--) { b.message("delete", x); log("deleted extra bank " + (x + 1)); }
+	for (var m = n; m < SKIN_BANKS.length; m++) {
+		b.message.apply(b, ["new", m, SKIN_BANKS[m].name].concat(bankNames(SKIN_BANKS[m])));
+		log("created missing bank " + (m + 1) + " " + SKIN_BANKS[m].name);
+	}
+	for (var k = 0; k < SKIN_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
+}
+
+var rawLogged = false;
+function checkBank(i, got) {
+	var bk = SKIN_BANKS[i];
+	if (!bk) return;
+	if (!rawLogged) { rawLogged = true; log("live.banks reply for bank 1: " + got.join(" | ")); }
+	got = got.slice(0, 8); // encoder slots (any button list follows them)
+	var want = bankNames(bk), bad = [];
+	for (var s = 0; s < 8; s++) {
+		var have = got[s] === undefined || got[s] === "" ? "-" : got[s];
+		if (have !== want[s]) bad.push((s + 1) + ": '" + have + "' not '" + want[s] + "'");
+	}
+	if (!bad.length) { log("bank " + (i + 1) + " " + bk.name + " ok"); return; }
+	if (bankFixed[i]) { log("bank " + (i + 1) + " " + bk.name + " STILL WRONG after fixing: " + bad.join(", ")); return; }
+	bankFixed[i] = true;
+	log("bank " + (i + 1) + " " + bk.name + " WRONG: " + bad.join(", ") + "; fixing");
+	var b = P.getnamed("banks"), msg = ["edit", i, bk.name];
+	for (var t = 0; t < 8; t++) msg.push(t, want[t]);
+	b.message.apply(b, msg);
+	b.message("getparameters", i); // check again
+}
+
+// ---------- Push hooks (push_focus.js) ----------
+function pushInput(name, v) {}
+function pushActive(on) { screenDirty(); }
+function pushViewState(vs) { screenDirty(); }
+
+// ---------- screen ----------
+function val(key) { var p = byKey[key], v = values[key]; return v === undefined ? 64 : v - p.off - p.min; }
+
+var ENVS = {
+	"Filter Env": { keys: ["FilterEnvA", "FilterEnvD", "FilterEnvS", "FilterEnvR"], label: "Filter Env" },
+	"Amp Env": { keys: ["AmpEnvA", "AmpEnvD", "AmpEnvS", "AmpEnvR"], label: "Amp Env" }
+};
+
+function drawScreen(d) {
+	var bi = viewState.BankIndex === undefined ? -1 : viewState.BankIndex;
+	var bank = SKIN_BANKS[bi] || null;
+	var tc = viewState.TrackColor;
+	if (tc) d.message("setaccent", tc.red / 255, tc.green / 255, tc.blue / 255);
+	d.message("settitle", ""); // no text on the strip: Push's own rows show the bank and values
+	d.message("setline", 0, nParams ? "" : "NodalRed2x not loaded"); // only a problem is ever shown here
+	d.message("setline", 1, "");
+	d.message("setline", 2, "");
+	var env = bank && ENVS[bank.name];
+	if (env) {
+		var touched = viewState.EncodersTouched || [], hi = -1;
+		for (var k = 0; k < 4; k++) if (touched[k]) hi = k;
+		d.message("setenv", val(env.keys[0]), val(env.keys[1]), val(env.keys[2]), val(env.keys[3]), hi); // no label: the bank name is on Push's lower row
+	} else d.message("clearenv");
+	d.message("bang");
+}

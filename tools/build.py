@@ -3,6 +3,7 @@
 
   NodalPushM0.amxd   M0 test: MIDI effect placed right before NodalRed2x (native hosting)
   NodalPushVst.amxd  vst~ test: instrument hosting NodalRed2x inside the device
+  NodalRedPush.amxd  the skin (M1): NodalRed2x in vst~, slot A as Live parameters in Push banks
 
 Scripts are bundled from js/ into one file per [js] object, with unique names
 (Max finds scripts by file name across the search path).
@@ -12,6 +13,7 @@ Scripts are bundled from js/ into one file per [js] object, with unique names
 """
 import argparse
 import json
+import sys
 import re
 import shutil
 import struct
@@ -58,6 +60,7 @@ class Patch:
     def __init__(self, title, kind, size):
         self.title, self.kind, self.size = title, kind, size
         self.boxes, self.lines, self.params, self.deps = [], [], {}, []
+        self.banks = []  # [{"name", "items": [long names]}]: stored Push banks
         self.js_boxes = {}  # box id -> script file, for the outlet check
 
     def box(self, id_, maxclass, rect, pres=None, **kw):
@@ -86,16 +89,21 @@ class Patch:
         self.lines.append({"patchline": {"source": [src, so], "destination": [dst, di]}})
 
     def live_param(self, id_, longname, rect, pres, items=None, lo=0, hi=127, initial=64):
-        """An automatable Live parameter: live.menu for a list, else live.numbox (int)."""
+        """An automatable Live parameter: live.menu for a list, else live.numbox (int).
+        initial=None: no initial value, so a new device outputs nothing at load
+        (a saved Set still restores and outputs its stored value)."""
         v = {"parameter_longname": longname, "parameter_shortname": longname,
-             "parameter_initial_enable": 1, "parameter_invisible": 0}
+             "parameter_initial_enable": 0 if initial is None else 1, "parameter_invisible": 0}
         if items:
-            v.update(parameter_type=2, parameter_enum=items, parameter_mmax=len(items) - 1, parameter_initial=[0])
+            v.update(parameter_type=2, parameter_enum=items, parameter_mmax=len(items) - 1)
+            if initial is not None:
+                v["parameter_initial"] = [0]
             self.box(id_, "live.menu", rect, pres, numinlets=1, numoutlets=3, outlettype=["", "", "float"],
                      parameter_enable=1, varname=id_, saved_attribute_attributes={"valueof": v})
         else:
-            v.update(parameter_type=1, parameter_mmin=lo, parameter_mmax=hi, parameter_initial=[initial],
-                     parameter_unitstyle=0)
+            v.update(parameter_type=1, parameter_mmin=lo, parameter_mmax=hi, parameter_unitstyle=0)
+            if initial is not None:
+                v["parameter_initial"] = [initial]
             self.box(id_, "live.numbox", rect, pres, numinlets=1, numoutlets=2, outlettype=["", "float"],
                      parameter_enable=1, varname=id_, saved_attribute_attributes={"valueof": v})
         self.params[id_] = [longname, longname, 0]
@@ -138,6 +146,18 @@ class Patch:
         }
         if self.params:
             p["parameters"] = dict(self.params, inherited_shortname=1)
+        if self.banks:
+            # same layout Live's own devices save (e.g. Granulator II): parameter LONG names, "-" = empty slot
+            longnames = {v[0] for v in self.params.values()}
+            pb = {}
+            for i, b in enumerate(self.banks):
+                items = (list(b["items"]) + ["-"] * 8)[:8]
+                buttons = (list(b.get("buttons", [])) + ["-"] * 8)[:8]  # button 1 = Push's Back: always "-"
+                assert buttons[0] == "-", f"{self.title}: bank {b['name']}: button 1 is Push's Back"
+                for n in items + buttons:
+                    assert n == "-" or n in longnames, f"{self.title}: bank {b['name']}: no parameter '{n}'"
+                pb[str(i)] = {"index": i, "name": b["name"], "parameters": items, "buttons": buttons}
+            p["parameters"]["parameterbanks"] = pb
         p["project"] = {
             "version": 1, "creationdate": 3590052493, "modificationdate": 3590052493,
             "viewrect": [0.0, 0.0, 300.0, 500.0], "autoorganize": 1,
@@ -327,12 +347,104 @@ def build_vst():
     return p
 
 
+def build_skin():
+    """M1: NodalRed2x inside vst~ (state kept by vst~), slot A's main parameters plus 3 performance settings (46)
+    parameters as Live parameters in six Push banks. The encoders edit those
+    parameters natively; the script passes changes to the plugin and sets the
+    parameters (without output) when the plugin changes."""
+    from skin_params import load
+    params, banks = load()
+    name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalRender.js"
+    bundle(script, ["push_focus.js", "skin_main.js"],
+           f"var DEVICE_NAME = {json.dumps(name)};\n"
+           f"var SKIN_PARAMS = {json.dumps(params)};\n"
+           f"var SKIN_BANKS = {json.dumps(banks)};\n")
+    bundle(render, ["render.js"])
+    p = Patch(name, INSTRUMENT, (1010, 169))
+    p.banks = banks  # stored in the device file: Live loads them with the device
+
+    # MIDI in -> vst~, as in the vst~ test (channel 1, no poly pressure / program change)
+    p.obj("midiin", "midiin", [30, 20, 45, 22], 1, 1, ["int"])
+    p.obj("mparse", "midiparse @hires 2", [30, 50, 120, 22], 1, 8)
+    p.obj("mformat", "midiformat @hires 2", [30, 80, 120, 22], 7, 1, ["int"])
+    p.obj("mevent", "midiparse @hires 2", [30, 110, 120, 22], 1, 8)
+    p.wire("midiin", 0, "mparse", 0)
+    for o in (0, 2, 4, 5):
+        p.wire("mparse", o, "mformat", o)
+    p.wire("mformat", 0, "mevent", 0)
+
+    p.js("js", script, [450, 160, 130, 22], 1, varname="main")
+    p.obj("to_vst", "route dspinfo", [30, 170, 85, 22], 2, 2)
+    p.obj("vst", "vst~ 2 2 NodalRed2x @prefer VST3 @autosave 1", [30, 200, 260, 22], 2, 8,
+          ["signal", "signal", "", "", "", "", "", ""], varname="nrPlugin",
+          saved_object_attributes={"parameter_enable": 1, "parameter_mappable": 0},
+          saved_attribute_attributes={"valueof": {
+              "parameter_longname": "nrPlugin", "parameter_shortname": "nrPlugin",
+              "parameter_invisible": 1, "parameter_initial_enable": 0}})
+    p.params["vst"] = ["nrPlugin", "nrPlugin", 0]
+    p.wire("mevent", 7, "to_vst", 0)
+    p.wire("js", 0, "to_vst", 0)
+    p.wire("to_vst", 1, "vst", 0)
+    p.obj("plugout", "plugout~", [30, 260, 55, 22], 2, 0)
+    p.wire("vst", 0, "plugout", 0)
+    p.wire("vst", 1, "plugout", 1)
+    p.obj("pre_param", "prepend param", [270, 240, 90, 22], 1, 1)
+    p.wire("vst", 3, "pre_param", 0)
+    p.wire("pre_param", 0, "js", 0)
+    p.obj("dsp", "dspstate~", [380, 230, 70, 22], 1, 4, ["int", "float", "int", "int"])
+    p.wire("vst", 0, "dsp", 0)
+    p.wire("to_vst", 0, "dsp", 0)
+    p.obj("pre_bs", "prepend blocksize", [380, 260, 100, 22], 1, 1)
+    p.wire("dsp", 2, "pre_bs", 0)
+    p.wire("pre_bs", 0, "js", 0)
+
+    p.obj("thisdevice", "live.thisdevice", [450, 20, 85, 22], 1, 3, ["bang", "int", "int"])
+    p.message("m_init", "init", [450, 50, 35, 22])
+    p.wire("thisdevice", 0, "m_init", 0)
+    p.wire("m_init", 0, "js", 0)
+    p.obj("banks", "live.banks", [650, 160, 70, 22], 1, 1, varname="banks")
+    p.obj("pre_banks", "prepend banks", [650, 190, 85, 22], 1, 1)
+    p.wire("banks", 0, "pre_banks", 0)
+    p.wire("pre_banks", 0, "js", 0)
+    p.js("draw", render, [800, 160, 110, 22], 1, varname="draw")
+    p.obj("lpush", "live.push", [800, 200, 60, 22], 1, 0)
+    p.wire("draw", 0, "lpush", 0)
+    p.obj("vs_obj", "live.object", [800, 240, 70, 22], 2, 1, varname="vs_obj")
+
+    # name label + value box, in bank order, 8 per row (banks can be shorter than 8)
+    p.comment("title", "Nodal Red Push Skin · slot A", [30, 330, 200, 20], [8, 2, 300, 16], fontsize=10.0)
+    order = [k for b in banks for k in b["keys"]]
+    for n, key in enumerate(order):
+            q = next(x for x in params if x["key"] == key)
+            r, c = divmod(n, 8)
+            x, y = 8 + c * 108, 20 + r * 21
+            vid = q["varname"]
+            px, py = 30 + n * 64, 400 + (n % 2) * 60
+            p.comment(vid + "_c", q["live"], [px, py, 62, 18], [x, y + 2, 60, 16], fontsize=9.0)
+            p.live_param(vid, q["live"], [px, py + 18, 60, 18], [x + 58, y, 46, 18], items=q.get("items"),
+                         lo=q["min"] + q["off"], hi=q["max"] + q["off"], initial=None)
+            pre = "pre_" + key
+            p.obj(pre, f"prepend pv {key}", [px, py + 40, 62, 22], 1, 1)
+            p.wire(vid, 0, pre, 0)
+            p.wire(pre, 0, "js", 0)
+    p.message("b_open", "open", [900, 400, 40, 22], [880, 20, 110, 20])
+    p.wire("b_open", 0, "to_vst", 0)
+    p.comment("b_open_c", "Open editor", [900, 425, 80, 20])
+    for n, (bid, msg, label) in enumerate([("b_read", "readall", "Read plugin"), ("b_banks", "ensureBanks", "Reset banks"),
+                                           ("b_rescan", "rescan", "Rescan Push")]):
+        p.message(bid, msg, [950 + n * 90, 400, 80, 22], [880, 44 + n * 24, 110, 20])
+        p.wire(bid, 0, "js", 0)
+        p.comment(bid + "_c", label, [950 + n * 90, 425, 80, 20])
+    p.deps = [script, render]
+    return p
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--install", metavar="DIR", help=f"also copy devices and scripts into DIR/{INSTALL_SUBDIR}")
     a = ap.parse_args()
     OUT.mkdir(exist_ok=True)
-    patches = [build_m0(), build_vst()]
+    patches = [build_m0(), build_vst(), build_skin()]
     for p in patches:
         p.write()
     if a.install:

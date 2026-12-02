@@ -140,17 +140,42 @@ var banksVerify = false;
 var verifyTask = new Task(function () { banksVerify = true; P.getnamed("banks").message("getcount"); }, this);
 function ensureBanks() { banksVerify = false; P.getnamed("banks").message("getcount"); }
 function banks() {
-	var a = arrayfromargs(arguments);
+	var a = arrayfromargs(arguments), b = P.getnamed("banks");
+	if (a[0] === "parameters") { checkBank(a[1] | 0, a.slice(2).map(String)); return; }
 	if (a[0] !== "count") return;
-	var n = Number(a[1]) || 0, b = P.getnamed("banks");
+	var n = Number(a[1]) || 0;
 	for (var x = n - 1; x >= TEST_BANKS.length; x--) b.message("delete", x);
-	if (banksVerify) { banksVerify = false; if (n > TEST_BANKS.length) log("deleted " + (n - TEST_BANKS.length) + " extra banks"); return; }
+	if (banksVerify) {
+		banksVerify = false;
+		if (n > TEST_BANKS.length) log("deleted " + (n - TEST_BANKS.length) + " extra banks");
+		for (var k = 0; k < TEST_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
+		return;
+	}
+	// new: a list of 8 names ("-" = empty slot). edit: slot/name PAIRS
+	// ("edit 0 name 0 foo 1 bar"), a plain list would be read as pairs.
 	for (var m = 0; m < TEST_BANKS.length; m++) {
-		var bk = TEST_BANKS[m];
-		b.message.apply(b, [m < n ? "edit" : "new", m, bk.name].concat(bk.items));
+		var bk = TEST_BANKS[m], names = [];
+		for (var s8 = 0; s8 < 8; s8++) names.push(bk.items[s8] === undefined ? "-" : bk.items[s8]);
+		if (m < n) {
+			var msg = ["edit", m, bk.name];
+			for (var s = 0; s < 8; s++) msg.push(s, names[s]);
+			b.message.apply(b, msg);
+		} else b.message.apply(b, ["new", m, bk.name].concat(names));
 	}
 	log("banks set: " + TEST_BANKS.map(function (k) { return k.name; }).join(", "));
 	verifyTask.schedule(1000);
+}
+
+// live.banks "parameters i p0 …" (after getparameters): compare with what we set.
+function checkBank(i, got) {
+	var bk = TEST_BANKS[i];
+	if (!bk) return;
+	var bad = [];
+	for (var s = 0; s < 8; s++) {
+		var want = bk.items[s] === undefined ? "-" : bk.items[s], have = got[s] === undefined ? "-" : got[s];
+		if (want !== have && !(want === "-" && (have === "" || have === "-"))) bad.push((s + 1) + ": '" + have + "' not '" + want + "'");
+	}
+	log("bank " + (i + 1) + " " + bk.name + (bad.length ? " WRONG: " + bad.join(", ") : " ok"));
 }
 
 // ---------- Push hooks (push_focus.js) ----------
