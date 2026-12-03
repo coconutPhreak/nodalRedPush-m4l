@@ -364,6 +364,7 @@ def build_skin():
     parameters as Live parameters in six Push banks. The encoders edit those
     parameters natively; the script passes changes to the plugin and sets the
     parameters (without output) when the plugin changes."""
+    import skin_params
     from skin_params import load, patches, PATCH_DIR, SAVE_SUBDIR, dump_layout
     params, banks = load()
     pats = patches()
@@ -373,7 +374,7 @@ def build_skin():
            f"var SKIN_PARAMS = {json.dumps(params)};\n"
            f"var SKIN_BANKS = {json.dumps(banks)};\n"
            f"var SKIN_PATCHES = {json.dumps(pats)};\n"
-           f"var PATCH_DIR_BUILT = {json.dumps(str(PATCH_DIR) + '/')};\n"
+           f"var PATCH_DIR_BUILT = {json.dumps('' if skin_params.RELEASE else str(PATCH_DIR) + '/')};\n"
            f"var SAVE_SUBDIR = {json.dumps(SAVE_SUBDIR)};\n"
            f"var SKIN_DUMP = {json.dumps(dump_layout())};\n")
     bundle(render, ["skin_render.js"], f"var SKIN_PATCH_NAMES = {json.dumps([x['name'] for x in pats])};\n")
@@ -488,10 +489,40 @@ def build_skin():
     return p
 
 
+def build_release(version):
+    """dist/NodalRedPush-<version>.zip: a "Nodal Red Push Skin" folder with the
+    device and its two scripts, for the GitHub release. Built without the
+    builder's user patches and patch folder path; the device finds the user's
+    own patch manager from its path while it runs."""
+    import zipfile
+    import skin_params
+    skin_params.RELEASE = True
+    p = build_skin()
+    p.write()
+    files = [f"{p.title}.amxd"] + p.deps
+    home = str(Path.home())
+    for f in files:
+        assert home.encode() not in (OUT / f).read_bytes(), f"{f} contains {home}"
+    dist = ROOT / "dist"
+    dist.mkdir(exist_ok=True)
+    z = dist / f"NodalRedPush-{version}.zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED) as zf:
+        for f in files:
+            zf.write(OUT / f, f"{INSTALL_SUBDIR}/{f}")
+    print("release:", z)
+    return z
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--install", metavar="DIR", help=f"also copy devices and scripts into DIR/{INSTALL_SUBDIR}")
+    ap.add_argument("--release", metavar="VERSION",
+                    help="build the skin for sharing (no user patches or local paths built in) into "
+                         "dist/NodalRedPush-VERSION.zip")
     a = ap.parse_args()
+    if a.release:
+        build_release(a.release)
+        return
     OUT.mkdir(exist_ok=True)
     patches = [build_m0(), build_vst(), build_skin()]
     for p in patches:

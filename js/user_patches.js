@@ -18,7 +18,7 @@ function homeDirs() {
 	var dirs = [], fp = String((this.patcher && this.patcher.filepath) || (typeof P !== "undefined" && P.filepath) || "");
 	var m = fp.match(/(\/Users\/[^\/:]+)/);
 	if (m) dirs.push(m[1]);
-	if (typeof PATCH_DIR_BUILT !== "undefined") {
+	if (typeof PATCH_DIR_BUILT !== "undefined" && PATCH_DIR_BUILT) { // "" in a release build
 		var b = PATCH_DIR_BUILT.slice(0, PATCH_DIR_BUILT.length - PATCH_SUBDIR.length);
 		if (dirs.indexOf(b) < 0) dirs.push(b);
 	}

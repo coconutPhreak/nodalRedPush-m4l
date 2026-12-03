@@ -217,9 +217,16 @@ def init_patch():
     return d.hex()
 
 
+# A release build (build.py --release) has no user patches built in: the
+# device reads them from the user's own patch manager while it runs.
+RELEASE = False
+
+
 def patches():
-    """[{"name", "hex"}] in file order; [] without a user bank."""
+    """[{"name", "hex"}] in file order; [] without a user bank or in a release build."""
     import hashlib
+    if RELEASE:
+        return []
     syx = PATCH_DIR / "User_Bank.syx"
     if not syx.exists():
         return []

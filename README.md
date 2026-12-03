@@ -40,23 +40,36 @@ the screen, all four slots, and your patches.
 - The Nodal Red 2X plugin (VST3) from
   [gearmulator](https://github.com/dsp56300/gearmulator), with its ROM
 - macOS
-- Python 3, to build the device
 
 ## Install
 
-1. Download or clone this repository.
-2. Build the device into your User Library:
+1. Download **NodalRedPush-<version>.zip** from the
+   [latest release](https://github.com/coconutPhreak/nodalRedPush-m4l/releases/latest).
+2. Unzip it and move the **Nodal Red Push Skin** folder into your User
+   Library, for example `~/Music/Ableton/User Library/m4l devices`.
+3. Create the folder your saved patches go to (Max can't create folders
+   itself):
 
    ```bash
-   python3 tools/build.py --install "$HOME/Music/Ableton/User Library/m4l devices"
+   mkdir -p "$HOME/Documents/The Usual Suspects/NodalRed2x/NodalRedPush Patches"
    ```
-
-   This also creates the folder your saved patches go to.
-3. In Live, drag **NodalRedPush** from *User Library → m4l devices → Nodal Red
-   Push Skin* onto an empty MIDI track.
-4. Open the plugin once (the device's **Open editor** button) and set its
+4. In Live, drag **NodalRedPush** from the *Nodal Red Push Skin* folder onto an
+   empty MIDI track.
+5. Open the plugin once (the device's **Open editor** button) and set its
    **Latency** to **2 blocks**. This makes the synth run about 10 % lighter on
    the CPU. You only need to do it once.
+
+### Build from source
+
+With Python 3, you can build the device yourself and install it in one step
+(this also creates the patch folder):
+
+```bash
+python3 tools/build.py --install "$HOME/Music/Ableton/User Library/m4l devices"
+```
+
+`python3 tools/build.py --release <version>` makes the zip for a release,
+without your patches or your home folder in it.
 
 ## Using it
 
