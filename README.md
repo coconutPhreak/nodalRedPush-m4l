@@ -119,3 +119,8 @@ Ableton AG.
 
 How it's built, and the notes behind it, are in
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The included gearmulator file
+(`maps/source_parameterDescriptions_n2x.json`) stays under GPL-3.0.
