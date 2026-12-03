@@ -178,7 +178,11 @@ runs. A `poly~` can't run bigger blocks than its parent.
 removes the extra cost (about 10 % lower; 1 block brings it back). It's a
 global plugin setting (`~/Documents/The Usual Suspects/NodalRed2x/config/NodalRed2x.xml`,
 `latencyBlocks`), so it survives Set reloads and also applies to NodalRed2x
-on a track. Use 2: about 2.7 ms of extra delay at 48 kHz.
+on a track. Use 2: about 2.7 ms of extra delay at 48 kHz. Live doesn't compensate a
+plugin's delay inside a Max device: the console logs the plugin's reported
+delay (`vst~ get -10`) when audio starts, e.g. `plugin delay: 128 samples =
+2.67 ms at 48000 Hz`; set the track's Track Delay to minus that many samples
+so clips play on the grid (notes played live stay that much late).
 
 ## M1: slot A editor (`NodalRedPush.amxd`)
 

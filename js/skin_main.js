@@ -100,6 +100,7 @@ function param() {
 	var a = arrayfromargs(arguments), i = a[0] | 0;
 	if (i < 0) {
 		if (i === -4) { nParams = a[1] | 0; log("plugin has " + nParams + " parameters" + (nParams ? "" : ": NodalRed2x didn't load")); }
+		if (i === -10) logDelay(a[1] | 0);
 		return;
 	}
 	var ps = byIdx[i];
@@ -116,7 +117,21 @@ function param() {
 	screenDirty();
 }
 
-function blocksize(n) { blockSize = n | 0; log("plugin runs in " + blockSize + "-sample blocks"); screenDirty(); }
+function blocksize(n) { blockSize = n | 0; log("plugin runs in " + blockSize + "-sample blocks"); askDelay(); screenDirty(); }
+
+// The plugin's own delay (its Latency setting): vst~ "get -10" answers in samples. Live
+// doesn't compensate it for a plugin inside a Max device, so the console says what to set
+// the track's Track Delay to. Asked when DSP starts and whenever the sample rate changes.
+var sampleRate = 0, lastDelay = null;
+function samplerate(sr) { sr = +sr; if (sr && sr !== sampleRate) { sampleRate = sr; lastDelay = null; askDelay(); } }
+function askDelay() { outlet(OUT_VST, "get", -10); }
+function logDelay(n) {
+	if (n === lastDelay) return;
+	lastDelay = n;
+	if (!n) { log("plugin delay: 0 samples (nothing to compensate)"); return; }
+	var ms = sampleRate ? " = " + (n * 1000 / sampleRate).toFixed(2) + " ms at " + sampleRate + " Hz" : "";
+	log("plugin delay: " + n + " samples" + ms + ". Live doesn't compensate it: set this track's Track Delay to -" + n + " samples");
+}
 
 // ---------- banks: one per page, Push's lower row and jog wheel pick them ----------
 // The six banks are stored in the device file (tools/build.py), so Live loads

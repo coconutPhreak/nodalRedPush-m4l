@@ -414,6 +414,9 @@ def build_skin():
     p.obj("pre_bs", "prepend blocksize", [380, 260, 100, 22], 1, 1)
     p.wire("dsp", 2, "pre_bs", 0)
     p.wire("pre_bs", 0, "js", 0)
+    p.obj("pre_sr", "prepend samplerate", [490, 260, 110, 22], 1, 1)
+    p.wire("dsp", 1, "pre_sr", 0)
+    p.wire("pre_sr", 0, "js", 0)
 
     p.obj("thisdevice", "live.thisdevice", [450, 20, 85, 22], 1, 3, ["bang", "int", "int"])
     p.message("m_init", "init", [450, 50, 35, 22])
