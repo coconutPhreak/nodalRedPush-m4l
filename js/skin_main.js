@@ -363,10 +363,14 @@ function checkBank(i, got) {
 // bank change there (or leaving the device) puts the bank back. The pad of the
 // bank Push is showing also puts it back.
 var PAD_SECTIONS = 12, PAD_SLOT0 = 12; // pads 0–11 sections, 12–15 slots A–D
+// A colour per section, round the colour wheel in bank order, and per slot:
+// full brightness on the current one, its dim shade on the others (Push palette hues)
+var SECTION_HUES = ["W", 1, 3, 7, 9, 13, 15, 16, 17, 22, 23, 26]; // Patches white, then red, orange, yellow, lime, mint, teal, sky, blue, violet, purple, pink
+var SLOT_HUES = [10, 10, 10, 10];                                // all green (no section uses it)
 function padColourOf(i) {
-	if (i >= PAD_SLOT0) return i - PAD_SLOT0 === slot ? PAD_COL.blue : PAD_COL.other;
+	if (i >= PAD_SLOT0) return padHue(SLOT_HUES[i - PAD_SLOT0], i - PAD_SLOT0 === slot ? 0 : 1);
 	if (i >= PAD_SECTIONS || i >= SKIN_BANKS.length) return PAD_COL.none;
-	return i === shownBank() ? PAD_COL.current : PAD_COL.other;
+	return padHue(SECTION_HUES[i], i === shownBank() ? 0 : 1);
 }
 var overlay = -1, overlayOn = -1; // section `overlay` is shown in bank `overlayOn`
 function shownBank() {

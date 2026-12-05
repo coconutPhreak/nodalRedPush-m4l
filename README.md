@@ -100,10 +100,11 @@ On every bank but Patches, button 7 is the **slot** button and button 8 is
 ### Section pads
 
 While you're inside NodalRedPush on Push and the pads are in their normal
-note layout, the **top two pad rows** become section buttons. The pad of the
-section you're editing is white and the other sections are dim. The last four
-pads of row 2 pick the slot you edit: the selected slot is blue. The six rows
-below keep playing notes as usual.
+note layout, the **top two pad rows** become section buttons. Each section has
+its own colour: bright on the section you're editing, dim on the others
+(Patches is white). The last four pads of row 2 pick the slot you edit, in the
+same way, all in green: the selected slot bright, the others dim. The six
+rows below keep playing notes as usual.
 
 The section pads follow the bank order, so row 1 matches the first page of
 Push's bank row.

@@ -76,8 +76,10 @@ Pads are grabbed only while push_focus is active (viewed, inside, on) **and**
 top-row pad is held (observed ungrabbed), so its note-off reaches the track.
 The observers' set-up call (last value) is ignored, so a re-grab never jumps.
 Pads 1–12 are sections (banks 1–12), pads 13–16 slots A–D (`pickSlot`, which
-repaints the pads however the slot changes). Colours: 122
-white (current section), 125 blue (selected slot), 124 dim (the rest).
+repaints the pads however the slot changes). Colours: a Push palette hue per
+section, one green for all four slots (`SECTION_HUES`, `SLOT_HUES` in skin_main.js), full on the
+current one, its first dim shade on the rest. Push3's `colors.pyc`: hues 1–26,
+dim shades at 64 + 2·(hue − 1) + 1 and + 2; Patches uses white (122 / 123).
 
 Push's bank row can't follow a section pad: the bank-name highlight is drawn by
 Push in the screen's lower row, outside the strip a device may draw, and the
@@ -95,7 +97,7 @@ but Push repaints that row itself.)
 3. Press pads: the encoders, upper buttons and screen switch to that section;
    the lit pad follows (`section pad: Envelopes in bank 2 (Oscillators)`).
    Patches pad: the patch list with Push's encoder labels hidden. Slot pads
-   (row 2, pads 5–8): the slot changes, its pad turns blue, every bank edits
+   (row 2, pads 5–8): the slot changes, its pad turns bright green, every bank edits
    that slot.
 4. Bank row / jog wheel: works as before and puts the bank back
    (`bank changed on Push: section pad overlay off`).

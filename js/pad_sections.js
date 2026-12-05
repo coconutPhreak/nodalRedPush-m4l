@@ -20,7 +20,15 @@
 //   padColourOf(i)       its colour (PAD_COL values or any Push palette index)
 
 var PAD_ROWS = 2;
-var PAD_COL = { current: 122, other: 124, none: 0, blue: 125 }; // Push palette: white, dim grey, off, blue
+var PAD_COL = { current: 122, other: 124, none: 0 }; // Push palette: light grey, dim grey, off
+// Push 3's palette (Push3.app Push2/colors.pyc COLOR_TABLE): hues 1–26 at full
+// brightness, and each hue's two dim shades at 64 + 2·(hue − 1) + 1 and + 2
+// (determine_shaded_color_index).
+// "W" = white: 122 light, 123 grey (the palette's whites have no hue shades)
+function padHue(h, shade) {
+	if (h === "W") return shade ? 123 : 122;
+	return shade ? 64 + 2 * (h - 1) + shade : h;
+}
 var pads = [];          // {name, id, watch, api, armed, held, heldAt, lit}
 var padsTaken = false, padLayout = null, layoutObs = null, padWaitLogged = false;
 var padPaintTask = new Task(function () { padsPaint(true); }, this);
