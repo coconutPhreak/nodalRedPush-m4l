@@ -10,11 +10,14 @@ the screen, all four slots, and your patches.
 
 ## Features
 
-- **The whole panel on Push.** 13 banks follow the synth's own sections:
-  Oscillators, Filter, both envelopes, Mod Env, both LFOs and the arpeggiator,
+- **The whole panel on Push.** 12 banks follow the synth's own sections:
+  Oscillators, Filter, both envelopes (together in one bank), Mod Env, both LFOs and the arpeggiator,
   Voice, Keyboard, Pressure / Pedal, Triggers and Output. Switches such as Osc
   Sync, Ring Mod, Distortion and Unison sit on the buttons above the screen.
   Push's own bank row and jog wheel move between banks.
+- **Section pads.** The top two rows of pads jump straight to a section, one
+  pad each, with the current section lit, and the last four pick the slot. The
+  other six rows keep playing notes.
 - **See the sound.** Each bank draws what you're shaping, in your track's
   colour: the two oscillator waves (sync, FM and pulse width included), the
   filter curve with its resonance peak, the envelopes, the LFO wave and the
@@ -81,8 +84,7 @@ into it. The row under the screen lists the banks.
 | Patches | Patch (scroll the list) | Load, Init, Save, Slot A–D |
 | Oscillators | Osc1 Wave, Osc2 Wave, Osc2 Pitch, Osc2 Fine, FM Amount, Pulse Width, Osc Mix | Osc Sync, Ring Mod, Osc2 KbdTrk |
 | Filter | Cutoff, Resonance, Filt Type, F Amount, Key Track | Velocity, Distortion |
-| Filter Env | Attack, Decay, Sustain, Release | |
-| Amp Env | Attack, Decay, Sustain, Release | |
+| Envelopes | Filter env Attack, Decay, Sustain, Release; amp env Attack, Decay, Sustain, Release | |
 | Mod Env | Attack, Decay, Amount, Dest | |
 | LFO 1 | Rate, Clock, Amount, Wave, Dest | LFO1 Sync |
 | LFO 2 / Arp | Rate, Clock, Dest, Arp Range | LFO2 Sync |
@@ -94,6 +96,35 @@ into it. The row under the screen lists the banks.
 
 On every bank but Patches, button 7 is the **slot** button and button 8 is
 **Morph** (on banks that have morph amounts).
+
+### Section pads
+
+While you're inside NodalRedPush on Push and the pads are in their normal
+note layout, the **top two pad rows** become section buttons. The pad of the
+section you're editing is white and the other sections are dim. The last four
+pads of row 2 pick the slot you edit: the selected slot is blue. The six rows
+below keep playing notes as usual.
+
+The section pads follow the bank order, so row 1 matches the first page of
+Push's bank row.
+
+| Pad | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| **Row 1** (top) | Patches | Oscillators | Filter | Envelopes | Mod Env | LFO 1 | LFO 2 / Arp | Voice |
+| **Row 2** | Keyboard | Pressure / Pedal | Triggers | Output | Slot A | Slot B | Slot C | Slot D |
+
+A pad puts its section's encoders, buttons and screen picture into the bank
+Push is showing. A Max device can't move Push's own bank selection, so the bank
+row keeps its highlight on the bank you came from (the highlight is Push's own
+drawing, which a device can't change). Press that bank's pad, pick
+any bank on the bank row or turn the jog wheel to go back to normal. Leaving
+the device does the same. The bank row, jog wheel, encoders and display buttons
+work exactly as before.
+
+The pads go back to normal (playing notes) whenever you leave the device, show
+another device, switch NodalRedPush off, or switch Push's pads to Session or a
+sequencer layout. If you're holding a top-row pad when you go in, the device
+waits for you to let go, so the note doesn't hang.
 
 **Patches.** Turn encoder 1 to pick a patch, then press **Load** to load it
 into the current slot. **Init** loads a plain starting patch. **Save** stores

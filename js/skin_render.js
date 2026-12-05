@@ -11,6 +11,7 @@
 //   osc    w1 w2 pitch fine fm pw mix sync
 //   filter cutoff res type
 //   adsr   a d s r
+//   adsr2  fa fd fs fr aa ad as ar              (filter env left, amp env right; hi 0–3 / 4–7)
 //   modenv a d amount
 //   lfo    rate div amount wave syncOn          (LFO 1)
 //   lfo2   rate div dest range syncOn            (LFO 2 / arp)
@@ -116,24 +117,41 @@ function lp2(w, q) { return 1 / Math.sqrt((1 - w * w) * (1 - w * w) + (w / q) * 
 function response(type, w, q) {
 	switch (type) {
 		case 0: return lp2(w, q);                                  // LP 12
-		case 1: return lp2(w, q) * lp2(w, 0.54);                   // LP 24
-		case 2: return lp2(1 / w, q) * lp2(1 / w, 0.54);           // HP 24
+		case 1: return lp2(w, q) * lp2(w, 0.71);                   // LP 24 (second stage flat to the cutoff, so the knee is sharp)
+		case 2: return lp2(1 / w, q) * lp2(1 / w, 0.71);           // HP 24
 		case 3: return (w / q) * lp2(w, q);                        // band pass
 		case 4: return Math.abs(1 - w * w) * lp2(w, q) * lp2(w / 2, 0.7); // notch + LP
 	}
 	return 1;                                                      // off
 }
+// Height = amplitude, not dB: a dB scale in this wide, low strip makes 12 and
+// 24 dB/oct look alike. Amplitude 1 (the pass band) sits at FILTER_UNITY of the
+// height, a resonance peak rises above it (compressed smoothly toward the top), and the
+// slope past the cutoff shows the order: 12 dB keeps a long tail, 24 dB drops
+// almost straight down. The width spans FILTER_OCTAVES octaves; faint lines
+// mark each octave from the cutoff.
+var FILTER_OCTAVES = 6, FILTER_UNITY = 0.55;
+// linear up to 1, then easing into the top with the same slope at 1 (no kink)
+function filterHeight(m) {
+	var U = FILTER_UNITY;
+	if (m <= 1) return U * m;
+	var L = Math.log(m), c = (1 - U) / U; // slope U at m = 1, like the linear part
+	return U + (1 - U) * L / (L + c);
+}
 function drawFilter() {
 	var cut = v[0] / 127, q = 0.6 + 10 * Math.pow(v[1] / 127, 2), type = v[2] | 0;
-	var xc = X0 + (X1 - X0) * (0.08 + 0.84 * cut);
-	var dbTop = 24, dbBot = -42;
-	function y(db) { return TOP + (dbTop - clamp(db, dbBot, dbTop)) / (dbTop - dbBot) * (BOT - TOP); }
-	hline(y(0), X0, X1, DIM);
+	var xc = X0 + (X1 - X0) * (0.08 + 0.84 * cut), oct = (X1 - X0) / FILTER_OCTAVES;
+	function y(m) { return BOT - (BOT - TOP) * filterHeight(m); }
+	for (var g = -FILTER_OCTAVES; g <= FILTER_OCTAVES; g++) { // octave lines
+		var gx = xc + g * oct;
+		if (g && gx > X0 && gx < X1) vline(gx, DIM, 0.6);
+	}
+	hline(y(1), X0, X1, DIM);
 	vline(xc, hi === 0 ? accent : MID, hi === 0 ? 0.9 : 0.5);
 	var pts = [];
 	for (var x = X0; x <= X1; x += 2) {
-		var w = Math.pow(2, (x - xc) / (X1 - X0) * 10);
-		pts.push([x, y(20 * Math.log(Math.max(response(type, w, q), 1e-6)) / Math.LN10)]);
+		var w = Math.pow(2, (x - xc) / oct);
+		pts.push([x, y(response(type, w, q))]);
 	}
 	// area under the curve, brighter when type or resonance is touched
 	rgb(accent, hi === 1 || hi === 2 ? 0.3 : 0.12);
@@ -148,11 +166,35 @@ function drawFilter() {
 
 // ---------- envelopes ----------
 // ADSR: each time segment up to a fifth of the width, sustain held for the rest
-function drawAdsr() {
-	var w = X1 - X0, seg = w / 4.6, a = seg * v[0] / 127, d = seg * v[1] / 127, r = seg * v[3] / 127;
-	var sy = BOT - (BOT - TOP) * v[2] / 127, hold = w - a - d - r;
-	var pts = [[X0, BOT], [X0 + a, TOP], [X0 + a + d, sy], [X0 + a + d + hold, sy], [X1, BOT]];
-	stages(pts, hi >= 0 && hi < 4 ? hi : -1);
+function drawAdsr() { adsrIn(X0, X1, v, hi >= 0 && hi < 4 ? hi : -1, 1); }
+// both envelopes: filter env under encoders 1–4, amp env under 5–8
+function drawAdsr2() {
+	var mid = (X0 + X1) / 2, gap = 24;
+	adsrIn(X0, mid - gap, v.slice(0, 4), hi >= 0 && hi < 4 ? hi : -1, hi >= 4 ? 0.45 : 1);
+	adsrIn(mid + gap, X1, v.slice(4, 8), hi >= 4 && hi < 8 ? hi - 4 : -1, hi >= 0 && hi < 4 ? 0.45 : 1);
+}
+// one ADSR over [x0, x1]; k = lit stage; fade < 1 dims the curve (the other envelope is touched)
+function adsrIn(x0, x1, e, k, fade) {
+	var w = x1 - x0, seg = w / 4.6, a = seg * e[0] / 127, d = seg * e[1] / 127, r = seg * e[3] / 127;
+	var sy = BOT - (BOT - TOP) * e[2] / 127, hold = w - a - d - r;
+	var pts = [[x0, BOT], [x0 + a, TOP], [x0 + a + d, sy], [x0 + a + d + hold, sy], [x1, BOT]];
+	stages(pts, k, x0, x1, fade, ["att", "exp", "lin", "exp"]);
+}
+// Segment shapes, as an analog envelope moves: "att" rises like a charging
+// capacitor (fast, then easing into the peak), "exp" falls (or rises) toward
+// its target fast first, then slowly; "lin" is straight (sustain).
+var ENV_CURVE = { att: 2.2, exp: 4.5 };
+function curveAt(shape, t) {
+	if (shape === "lin" || !ENV_CURVE[shape]) return t;
+	var c = ENV_CURVE[shape];
+	return (1 - Math.exp(-c * t)) / (1 - Math.exp(-c));
+}
+function segmentTo(p, q, shape) {
+	var n = Math.max(2, Math.round(Math.abs(q[0] - p[0]) / 3));
+	for (var j = 1; j <= n; j++) {
+		var t = j / n;
+		layer.line_to(p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * curveAt(shape, t));
+	}
 }
 // Mod env: attack, decay, amount up or down from the centre
 function drawModEnv() {
@@ -160,16 +202,23 @@ function drawModEnv() {
 	var mid = (TOP + BOT) / 2, peak = mid - (BOT - TOP) / 2 * (v[2] - 64) / 64;
 	hline(mid, X0, X1, DIM);
 	var pts = [[X0, mid], [X0 + a, peak], [X0 + a + d, mid], [X1, mid]];
-	stages(pts, hi === 0 ? 0 : hi === 1 ? 1 : -1);
+	stages(pts, hi === 0 ? 0 : hi === 1 ? 1 : -1, X0, X1, 1, ["att", "exp", "lin"]);
 	if (hi === 2) { box(X0, Math.min(mid, peak), w, Math.abs(peak - mid), accent, 0.14); }
 }
-function stages(pts, k) {
-	hline(BOT, X0, X1, DIM);
+// pts: corner points; shapes[i]: the curve from pts[i] to pts[i+1] (curveAt)
+function stages(pts, k, x0, x1, fade, shapes) {
+	var a = fade === undefined ? 1 : fade, i, base = pts[0][1];
+	hline(BOT, x0, x1, DIM);
 	if (k >= 0) { var xa = pts[k][0], xb = pts[k + 1][0]; box(xa, TOP - PAD, Math.max(2, xb - xa), BOT - TOP + 2 * PAD, accent, 0.25); }
+	function path() {
+		layer.move_to(pts[0][0], pts[0][1]);
+		for (i = 1; i < pts.length; i++) segmentTo(pts[i - 1], pts[i], shapes[i - 1]);
+	}
+	rgb(accent, 0.1 * a); // faint area between the curve and its resting level
+	path(); layer.line_to(pts[pts.length - 1][0], base); layer.line_to(pts[0][0], base); layer.close_path(); layer.fill();
 	layer.set_line_width(3);
-	rgb(accent);
-	layer.move_to(pts[0][0], pts[0][1]);
-	for (var i = 1; i < pts.length; i++) layer.line_to(pts[i][0], pts[i][1]);
+	rgb(accent, a);
+	path();
 	layer.stroke();
 }
 
@@ -266,6 +315,7 @@ function bang() {
 	} else if (kind === "osc") drawOsc();
 	else if (kind === "filter") drawFilter();
 	else if (kind === "adsr") drawAdsr();
+	else if (kind === "adsr2") drawAdsr2();
 	else if (kind === "modenv") drawModEnv();
 	else if (kind === "lfo") drawLfo1();
 	else if (kind === "lfo2") drawLfo2();

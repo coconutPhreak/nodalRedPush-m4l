@@ -12,6 +12,7 @@ Max for Live (not part of this repo).
 | Path | What |
 |---|---|
 | `js/push_focus.js` | Push on Live 13: find, focus (viewed + inside + device on), watch, view state, screen calls |
+| `js/pad_sections.js` | Section pads: the top two pad rows (single pad controls), taken only while the device has Push and the pads play notes |
 | `js/skin_main.js` | The skin: parameters ↔ plugin, banks, Morph, patches, screen scenes (bundled as `NodalRedPush.js`) |
 | `js/skin_render.js` | The skin's screen renderer (bundled as `NodalSkinRender.js`) |
 | `tools/skin_params.py` | Parameter table: banks, Live names, vst~ indexes, value names, user patches |
@@ -43,6 +44,65 @@ python3 tools/build.py --install "$HOME/Music/Ableton/User Library/m4l devices"
 - Encoders edit our own Live parameters natively (no encoder grab); the
   device passes changes on to the plugin.
 - Draw only the strip y 23–141; resend the view state when shown.
+
+## Section pads (pad takeover)
+
+Research (read from Live 13's `Push3.app/Contents/Resources/python`, 3.11
+bytecode; details in M4L-PUSH-NOTES):
+
+- Every pad is its own control for Max: `<column>_Clip_<row>_Button`, row 0 =
+  top (`Push2/elements.pyc _set_element_names`; `mxdcore_client` exposes every
+  named control). Grabbing one pad (`grab_control`, M4L priority) leaves the
+  other pads to Push, and the grabbed pad's presses come to Max instead of
+  playing a note (`suppress_script_forwarding = False` on grab).
+- A device can't set Push's bank: `MaxDeviceComponent.request_view_state_change`
+  reads only `EncodersShowLabel`, `EncodersValueStyle` and
+  `EncodersVisualStyle`. The bank is in Push3's own `DeviceBankRegistry`,
+  changed only by its bank row / jog wheel, and `restore_bank` acts only while
+  Push is locked to a device.
+- The surface's `pad_layout` names Push's pad mode (`note.melodic.64_notes`
+  for the normal note layout, `session`, `note.melodic.sequencer`, …).
+
+So a section pad re-edits the bank Push is showing (same name, as Morph does)
+to the chosen section's encoders and buttons (`contentOf(i)` in skin_main.js).
+Morph, slots and the bank check all go through `contentOf`, and a bank change
+on Push, leaving the device, or the shown bank's own pad puts the bank back.
+The screen, the Patches view state and the pad lights follow `shownBank()`.
+The 1 s bank check after load fixes a bank a Set saved while a pad section was
+shown.
+
+Pads are grabbed only while push_focus is active (viewed, inside, on) **and**
+`pad_layout` is `note.melodic.64_notes` (or unreadable); a grab waits while a
+top-row pad is held (observed ungrabbed), so its note-off reaches the track.
+The observers' set-up call (last value) is ignored, so a re-grab never jumps.
+Pads 1–12 are sections (banks 1–12), pads 13–16 slots A–D (`pickSlot`, which
+repaints the pads however the slot changes). Colours: 122
+white (current section), 125 blue (selected slot), 124 dim (the rest).
+
+Push's bank row can't follow a section pad: the bank-name highlight is drawn by
+Push in the screen's lower row, outside the strip a device may draw, and the
+chosen section is often on the other page of the row. (Max's `send_value`
+reaches a control's LED even ungrabbed, per `mxdcore_client._receive_value`,
+but Push repaints that row itself.)
+
+### Steps (test copy `Nodal Red Push Pads/NodalRedPads.amxd`)
+
+1. Load it on a MIDI track. Console: `pad sections: 16 pads found, pad layout
+   '…'`: what does it say the layout is?
+2. Step into the device (jog wheel press). Console: `pad sections on: took the
+   top 2 pad rows`. The top two rows light (the current bank's pad white), the
+   rest still play notes.
+3. Press pads: the encoders, upper buttons and screen switch to that section;
+   the lit pad follows (`section pad: Envelopes in bank 2 (Oscillators)`).
+   Patches pad: the patch list with Push's encoder labels hidden. Slot pads
+   (row 2, pads 5–8): the slot changes, its pad turns blue, every bank edits
+   that slot.
+4. Bank row / jog wheel: works as before and puts the bank back
+   (`bank changed on Push: section pad overlay off`).
+5. Nudge out, Session mode, sequencer layout, another device, device off:
+   `pad sections off: gave the pads back` each time and every pad plays again.
+6. Hold a top pad, step in: `pad sections wait: a top pad is held`, taken when
+   let go, no hanging note.
 
 ## M0 test
 
@@ -184,8 +244,7 @@ Back.
 |---|---|---|
 | Oscillators | Osc1 Wave, Osc2 Wave, Osc2 Pitch, Osc2 Fine, FM Amount, Pulse Width, Osc Mix | Osc Sync, Ring Mod, Osc2 KbdTrk |
 | Filter | Cutoff, Resonance, Filt Type, F Amount, Key Track | Velocity, Distortion |
-| Filter Env | Attack, Decay, Sustain, Release | |
-| Amp Env | Attack, Decay, Sustain, Release | |
+| Envelopes | F Attack, F Decay, F Sustain, F Release, A Attack, A Decay, A Sustain, A Release | |
 | Mod Env | Attack, Decay, Amount, Dest | |
 | LFO 1 | Rate, Clock, Amount, Wave, Dest | LFO1 Sync |
 | LFO 2 / Arp | Rate, Clock, Dest, Arp Range | LFO2 Sync |
@@ -202,8 +261,8 @@ as `NodalSkinRender.js`). Touching an encoder lights its part:
 | Bank | Picture |
 |---|---|
 | Oscillators | Osc 1 wave (left) and Osc 2 wave (right): Osc 2 at its pitch ratio, reset each Osc 1 cycle with Osc Sync, pulse width on pulse waves, FM bends Osc 1, brightness = Osc Mix level |
-| Filter | response curve for Filt Type, cutoff line, resonance peak |
-| Filter Env / Amp Env | ADSR across the width |
+| Filter | response curve for Filt Type (amplitude over 6 octaves, faint octave lines, so 12 and 24 dB/oct slopes look different), cutoff line, resonance peak |
+| Envelopes | filter env (left, under encoders 1–4) and amp env (right, 5–8) with exponential segments (attack eases into the peak, decay and release fall fast then slowly); touching one dims the other |
 | Mod Env | attack/decay up or down from the centre by Amount |
 | LFO 1 | the wave (S&H, Saw, Triangle, Square, Smooth), cycles from Rate, or per bar from Clock with a beat grid when LFO1 Sync is on; height = Amount |
 | LFO 2 / Arp | an arp mode: the note pattern over Arp Range (1–4 octaves); Amp, Osc 1+2, Filter: a triangle LFO |
@@ -298,7 +357,7 @@ Keyboard **Split** / **Split Point**; off sets it back to its own channel
 ### Steps
 
 1. **Load.** Empty MIDI track, drag in `NodalRedPush.amxd`. Console:
-   `init: 356 parameters in 13 banks`, `plugin has 2459 parameters`,
+   `init: 357 parameters in 12 banks`, `plugin has 2459 parameters`,
    `banks set: Oscillators, …`, `plugin runs in 64-sample blocks`. The
    device's boxes show the plugin's current patch (compare with
    **Open editor**).
@@ -307,7 +366,7 @@ Keyboard **Split** / **Split Point**; off sets it back to its own channel
    bank (e.g. one named after the device, or "Parameters")?
 3. **Encoders.** On each bank turn every encoder: the sound changes, the
    plugin's window follows, Push shows the right name and value (menus as
-   words). Filter Env and Amp Env banks: the screen draws that envelope,
+   words). Envelopes bank: the screen draws both envelopes,
    the touched stage lit.
 4. **Plugin → Push.** Turn knobs and press buttons in the plugin's window,
    and load a patch there: the device boxes and Push's values follow.

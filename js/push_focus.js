@@ -18,6 +18,8 @@
 //   pushViewState(vs)       parsed view_state changed (BankIndex, EncodersTouched, TrackColor…)
 //   pushInput(name, v)      a grabbed or watched control moved
 //   drawScreen(d)           send setters to the renderer d, then d.message("bang")
+// pad_sections.js (optional, bundled after this file) adds padSetup(), called
+// once Push is found.
 
 var P = this.patcher; // callbacks run with another `this`
 function log(m) { post(DEVICE_NAME + ": " + m + "\n"); }
@@ -70,6 +72,7 @@ function setupPush() {
 	stateObs.property = "view_state";
 	onObs = new LiveAPI(onDeviceOn, "this_device parameters 0");
 	onObs.property = "value";
+	if (typeof padSetup === "function") padSetup(); // pad_sections.js, when bundled
 }
 
 function resolve(names) {

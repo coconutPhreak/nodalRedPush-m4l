@@ -369,7 +369,7 @@ def build_skin():
     params, banks = load()
     pats = patches()
     name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalSkinRender.js"
-    bundle(script, ["push_focus.js", "user_patches.js", "skin_main.js"],
+    bundle(script, ["push_focus.js", "pad_sections.js", "user_patches.js", "skin_main.js"],
            f"var DEVICE_NAME = {json.dumps(name)};\n"
            f"var SKIN_PARAMS = {json.dumps(params)};\n"
            f"var SKIN_BANKS = {json.dumps(banks)};\n"

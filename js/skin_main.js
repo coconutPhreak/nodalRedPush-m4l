@@ -157,8 +157,9 @@ function bankNames(bk) {
 }
 function bankButtons(bk) { var a = []; for (var s = 0; s < 8; s++) a.push(nameOf(bk.btnKeys[s])); return a; }
 // live.banks: "edit i name slot param … @buttons slot param …" (pairs; "-" = empty)
+// (bank i keeps its name; a section pad can put another section's parameters in it: contentOf)
 function editBank(i) {
-	var bk = SKIN_BANKS[i], b = P.getnamed("banks"), e = bankNames(bk), u = bankButtons(bk), msg = ["edit", i, bk.name], t;
+	var bk = contentOf(i), b = P.getnamed("banks"), e = bankNames(bk), u = bankButtons(bk), msg = ["edit", i, SKIN_BANKS[i].name], t;
 	for (t = 0; t < 8; t++) msg.push(t, e[t]);
 	msg.push("@buttons");
 	for (t = 0; t < 8; t++) msg.push(t, u[t]);
@@ -192,6 +193,7 @@ function pickSlot(s, on) {
 	for (var i = 0; i < SKIN_BANKS.length; i++) editBank(i);
 	recheckBanks();
 	log("slot " + SLOTS[slot] + ": banks and panel edit slot " + SLOTS[slot]);
+	padsPaint(false);
 	screenDirty();
 }
 // device panel: only the selected slot's boxes (all are stacked, built hidden except A's)
@@ -280,7 +282,7 @@ var VIEW_PATCHES = {
 	EncodersVisualStyle: ["None", "None", "None", "None", "None", "None", "None", "None"],
 	EncodersShowLabel: [0, 0, 0, 0, 0, 0, 0, 0]
 };
-function onPatchesBank() { var bk = SKIN_BANKS[viewState.BankIndex]; return !!bk && bk.name === "Patches"; }
+function onPatchesBank() { var bk = SKIN_BANKS[shownBank()]; return !!bk && bk.name === "Patches"; }
 function viewWantHook() { return onPatchesBank() ? VIEW_PATCHES : VIEW_WANT; }
 function patchIndex() { return values.Patch === undefined ? 0 : values.Patch - 1; } // Patch shows 1..N
 function loadPatch(i) {
@@ -307,7 +309,7 @@ var morphOn = false;
 function setMorph(on) {
 	if (on === morphOn) return;
 	morphOn = on;
-	for (var i = 0; i < SKIN_BANKS.length; i++) if (SKIN_BANKS[i].morphKeys) editBank(i);
+	for (var i = 0; i < SKIN_BANKS.length; i++) if (contentOf(i).morphKeys) editBank(i);
 	log("morph " + (on ? "on: encoders edit the morph amounts" : "off"));
 	recheckBanks();
 	screenDirty();
@@ -320,7 +322,7 @@ function banks() {
 	log("Live has " + n + " banks, the device defines " + SKIN_BANKS.length);
 	for (var x = n - 1; x >= SKIN_BANKS.length; x--) { b.message("delete", x); log("deleted extra bank " + (x + 1)); }
 	for (var m = n; m < SKIN_BANKS.length; m++) {
-		b.message.apply(b, ["new", m, SKIN_BANKS[m].name].concat(bankNames(SKIN_BANKS[m]), "@buttons", bankButtons(SKIN_BANKS[m])));
+		b.message.apply(b, ["new", m, SKIN_BANKS[m].name].concat(bankNames(contentOf(m)), "@buttons", bankButtons(contentOf(m))));
 		log("created missing bank " + (m + 1) + " " + SKIN_BANKS[m].name);
 	}
 	for (var k = 0; k < SKIN_BANKS.length; k++) b.message("getparameters", k); // -> checkBank
@@ -333,7 +335,7 @@ function checkBank(i, got) {
 	if (!rawLogged) { rawLogged = true; log("live.banks reply for bank 1: " + got.join(" | ")); }
 	// encoder slots, then the buttons if the reply has them (after "@buttons", or slots 9–16)
 	var at = got.indexOf("@buttons"), btns = at >= 0 ? got.slice(at + 1, at + 9) : got.length >= 16 ? got.slice(8, 16) : null;
-	var want = bankNames(bk), wantB = bankButtons(bk), bad = [], s, have;
+	var want = bankNames(contentOf(i)), wantB = bankButtons(contentOf(i)), bad = [], s, have;
 	for (s = 0; s < 8; s++) {
 		have = got[s] === undefined || got[s] === "" ? "-" : got[s];
 		if (have !== want[s]) bad.push((s + 1) + ": '" + have + "' not '" + want[s] + "'");
@@ -350,12 +352,73 @@ function checkBank(i, got) {
 	P.getnamed("banks").message("getparameters", i); // check again
 }
 
+// ---------- section pads (pad_sections.js): the top two pad rows ----------
+// Pads 1–12 jump to sections (banks) 1–12: row 1 = banks 1–8 (the first page of
+// Push's bank row), row 2 = Keyboard, Pressure / Pedal, Triggers, Output. The
+// last four pads of row 2 pick slot A–D. A device can't set Push's bank, so a
+// section pad
+// re-edits the bank Push is showing (same name, like Morph) to the chosen
+// section's encoders and buttons; the screen, the Patches view and the pads
+// follow the section. Push's own bank row and jog wheel work as before: a
+// bank change there (or leaving the device) puts the bank back. The pad of the
+// bank Push is showing also puts it back.
+var PAD_SECTIONS = 12, PAD_SLOT0 = 12; // pads 0–11 sections, 12–15 slots A–D
+function padColourOf(i) {
+	if (i >= PAD_SLOT0) return i - PAD_SLOT0 === slot ? PAD_COL.blue : PAD_COL.other;
+	if (i >= PAD_SECTIONS || i >= SKIN_BANKS.length) return PAD_COL.none;
+	return i === shownBank() ? PAD_COL.current : PAD_COL.other;
+}
+var overlay = -1, overlayOn = -1; // section `overlay` is shown in bank `overlayOn`
+function shownBank() {
+	var b = viewState.BankIndex;
+	if (b === undefined || b === null) return -1;
+	return overlay >= 0 && b === overlayOn ? overlay : b;
+}
+function contentOf(i) { return overlay >= 0 && i === overlayOn ? SKIN_BANKS[overlay] : SKIN_BANKS[i]; }
+function padJump(s) {
+	if (s >= PAD_SLOT0) { pickSlot(s - PAD_SLOT0, true); return; }
+	if (s >= PAD_SECTIONS) return;
+	var b = viewState.BankIndex;
+	if (b === undefined || b === null || !SKIN_BANKS[b] || !SKIN_BANKS[s]) return;
+	if (s === shownBank()) return;
+	if (overlayOn >= 0 && overlayOn !== b) dropOverlay(); // stale (shouldn't happen: pushViewState drops it)
+	if (s === b) { dropOverlay(); log("section pad: bank " + (b + 1) + " " + SKIN_BANKS[b].name + " back"); }
+	else {
+		overlay = s; overlayOn = b;
+		editBank(b);
+		checkAgain(b);
+		log("section pad: " + SKIN_BANKS[s].name + " in bank " + (b + 1) + " (" + SKIN_BANKS[b].name + ")");
+	}
+	sectionChanged();
+}
+function dropOverlay() {
+	if (overlayOn < 0) return;
+	var b = overlayOn;
+	overlay = overlayOn = -1;
+	editBank(b);
+	checkAgain(b);
+}
+function checkAgain(i) { bankFixed[i] = false; P.getnamed("banks").message("getparameters", i); }
+function sectionChanged() {
+	lastBank = shownBank();
+	if (onPatchesBank()) rescanPatches();
+	if (viewed) sendViewState(); // the Patches bank hides Push's encoder labels
+	padsPaint(false);
+	screenDirty();
+}
+
 // ---------- Push hooks (push_focus.js) ----------
 function pushInput(name, v) {}
-function pushActive(on) { screenDirty(); }
+function pushActive(on) {
+	if (!on && overlayOn >= 0) { dropOverlay(); log("left the device: section pad overlay off"); sectionChanged(); }
+	padsUpdate();
+	screenDirty();
+}
 var lastBank = -1;
 function pushViewState(vs) {
-	if (viewState.BankIndex !== lastBank) { lastBank = viewState.BankIndex; if (onPatchesBank()) rescanPatches(); }
+	if (overlayOn >= 0 && viewState.BankIndex !== overlayOn) { dropOverlay(); log("bank changed on Push: section pad overlay off"); }
+	var sb = shownBank();
+	if (sb !== lastBank) { lastBank = sb; if (onPatchesBank()) rescanPatches(); padsPaint(false); }
 	screenDirty();
 }  // push_focus.js also calls sendViewState() on each change
 
@@ -377,16 +440,15 @@ var SCENES = {
 	"Oscillators": ["osc", [["O1Waveform", 1], ["O2Waveform", 1], ["O2Pitch", 60], ["O2PitchFine", 64], ["FmDepth", 0],
 		["PW", 0], ["Mix", 64], ["Sync", 0]]],
 	"Filter": ["filter", [["Cutoff", 80], ["Resonance", 30], ["FilterType", 1]]],
-	"Filter Env": ["adsr", [["FilterEnvA", 0], ["FilterEnvD", 60], ["FilterEnvS", 60], ["FilterEnvR", 40]]],
-	"Amp Env": ["adsr", [["AmpEnvA", 0], ["AmpEnvD", 60], ["AmpEnvS", 100], ["AmpEnvR", 40]]],
+	"Envelopes": ["adsr2", [["FilterEnvA", 0], ["FilterEnvD", 60], ["FilterEnvS", 60], ["FilterEnvR", 40],
+		["AmpEnvA", 0], ["AmpEnvD", 60], ["AmpEnvS", 100], ["AmpEnvR", 40]]],
 	"Mod Env": ["modenv", [["ModEnvA", 0], ["ModEnvD", 60], ["ModEnvLevel", 96]]],
 	"LFO 1": ["lfo", [["Lfo1Rate", 60], ["PerfLfo1SyncA_div", 3], ["Lfo1Level", 80], ["Lfo1Waveform", 2], ["PerfLfo1SyncA_on", 0]]],
 	"LFO 2 / Arp": ["lfo2", [["Lfo2Rate", 60], ["PerfLfo2SyncA_div", 3], ["Lfo2Dest", 3], ["ArpRange", 0], ["PerfLfo2SyncA_on", 0]]]
 };
 
 function drawScreen(d) {
-	var bi = viewState.BankIndex === undefined ? -1 : viewState.BankIndex;
-	var bank = SKIN_BANKS[bi] || null;
+	var bank = SKIN_BANKS[shownBank()] || null;
 	var tc = viewState.TrackColor;
 	if (tc) d.message("setaccent", tc.red / 255, tc.green / 255, tc.blue / 255);
 	d.message("warn", nParams ? "" : "NodalRed2x not loaded"); // the only text ever drawn
