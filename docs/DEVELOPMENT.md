@@ -87,12 +87,13 @@ chosen section is often on the other page of the row. (Max's `send_value`
 reaches a control's LED even ungrabbed, per `mxdcore_client._receive_value`,
 but Push repaints that row itself.)
 
-### Steps (test copy `Nodal Red Push Pads/NodalRedPads.amxd`)
+### Steps (`Nodal Red Push Skin/NodalRedPush.amxd`)
 
 1. Load it on a MIDI track. Console: `pad sections: 16 pads found, pad layout
    '…'`: what does it say the layout is?
 2. Step into the device (jog wheel press). Console: `pad sections on: took the
-   top 2 pad rows`. The top two rows light (the current bank's pad white), the
+   top 2 pad rows`. The top two rows light (each section in its colour, the current
+   bank's pad bright, the slot pads green), the
    rest still play notes.
 3. Press pads: the encoders, upper buttons and screen switch to that section;
    the lit pad follows (`section pad: Envelopes in bank 2 (Oscillators)`).
