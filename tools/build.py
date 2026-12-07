@@ -381,7 +381,9 @@ def build_skin():
            f"var SKIN_PATCHES = {json.dumps(pats)};\n"
            f"var PATCH_DIR_BUILT = {json.dumps('' if skin_params.RELEASE else str(PATCH_DIR) + '/')};\n"
            f"var SAVE_SUBDIR = {json.dumps(SAVE_SUBDIR)};\n"
-           f"var SKIN_DUMP = {json.dumps(dump_layout())};\n")
+           f"var SKIN_DUMP = {json.dumps(dump_layout())};\n"
+           # which scale picture each knob uses (skin_main.js knobArgs); the rest of the layout is the renderer's
+           + (f"var KNOB_LAYOUT = {json.dumps({'beds': knob_layout['beds']})};\n" if knob_layout else ""))
     knob_pre = ""
     if knob_layout:
         knob_pre = f"var KNOB_LAYOUT = {json.dumps(knob_layout)};\n"
