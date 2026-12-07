@@ -6,6 +6,7 @@
 //   warn <text…>              a problem (only "NodalRed2x not loaded"), "" clears
 //   scene <kind> <hi> v…      what to draw; hi = touched encoder (0–7) or -1
 //   slot <letter>             the selected slot (A–D), drawn small in the right margin of every bank
+//   toast <text…>             a short note over the middle (a step button's new value), "" clears
 //   bang                      draw and output "jit_matrix <name>" to [live.push]
 // Kinds and values (plugin raw values, from 0):
 //   osc    w1 w2 pitch fine fm pw mix sync
@@ -40,6 +41,8 @@ function setaccent(r, g, b) { accent = [r, g, b]; }
 function patchnames() { SKIN_PATCH_NAMES = arrayfromargs(arguments).map(String); }
 function slot(L) { slotName = String(L || ""); }
 function warn() { warning = arrayfromargs(arguments).join(" "); }
+var toastText = "";
+function toast() { toastText = arrayfromargs(arguments).join(" "); }
 // "scene kind hi v…" as separate atoms, or as one string "kind hi v…"
 function scene() {
 	var a = arrayfromargs(arguments);
@@ -304,6 +307,7 @@ function drawSlot() {
 }
 
 function bang() {
+	knobsShown = false;
 	layer.identity_matrix();
 	rgb([0, 0, 0]);
 	layer.rectangle(STRIP[0], STRIP[1], STRIP[2], STRIP[3]); // opaque black first (alpha blending)
@@ -312,7 +316,9 @@ function bang() {
 		layer.select_font_face("Arial Bold");
 		rgb([0.8, 0.8, 0.77]);
 		layer.set_font_size(12); layer.move_to(X0, 90); layer.show_text(warning);
-	} else if (kind === "osc") drawOsc();
+	} else if (kind === "patches" && knobsReady()) drawPatchesNord();
+	else if (kind !== "patches" && anyKnob() && knobsReady()) { drawKnobs(); knobSlot(); }
+	else if (kind === "osc") drawOsc();
 	else if (kind === "filter") drawFilter();
 	else if (kind === "adsr") drawAdsr();
 	else if (kind === "adsr2") drawAdsr2();
@@ -320,7 +326,9 @@ function bang() {
 	else if (kind === "lfo") drawLfo1();
 	else if (kind === "lfo2") drawLfo2();
 	else if (kind === "patches") drawPatches();
-	drawSlot();
+	drawKnobTextsSmall();
+	if (!knobsShown) drawSlot();
+	if (toastText && !warning) drawToast(toastText);
 	var img = new Image(layer);
 	img.tonamedmatrix(outMatrix.name);
 	outlet(0, "jit_matrix", outMatrix.name);

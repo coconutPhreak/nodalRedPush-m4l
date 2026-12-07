@@ -24,6 +24,8 @@ JS = ROOT / "js"
 OUT = ROOT / "device"
 MIDI_EFFECT, INSTRUMENT = b"mmmm", b"iiii"
 INSTALL_SUBDIR = "Nodal Red Push Skin"
+# where --install usually puts it: the knob pictures are looked for here too (not in release builds)
+INSTALL_DIR_BUILT = str(Path.home() / "Music/Ableton/User Library/m4l devices")
 
 # ---- M0 test parameters: our own Live parameters, shown in two Push banks ----
 # path "cc": sent to the plugin as MIDI CC (channel 1); path "api": set on the
@@ -368,6 +370,9 @@ def build_skin():
     from skin_params import load, patches, PATCH_DIR, SAVE_SUBDIR, dump_layout
     params, banks = load()
     pats = patches()
+    import knob_assets
+    import skin_params
+    knob_layout = knob_assets.build()  # None without the NodalRed2x skin: the bank pictures stay
     name, script, render = "NodalRedPush", "NodalRedPush.js", "NodalSkinRender.js"
     bundle(script, ["push_focus.js", "pad_sections.js", "user_patches.js", "skin_main.js"],
            f"var DEVICE_NAME = {json.dumps(name)};\n"
@@ -377,7 +382,12 @@ def build_skin():
            f"var PATCH_DIR_BUILT = {json.dumps('' if skin_params.RELEASE else str(PATCH_DIR) + '/')};\n"
            f"var SAVE_SUBDIR = {json.dumps(SAVE_SUBDIR)};\n"
            f"var SKIN_DUMP = {json.dumps(dump_layout())};\n")
-    bundle(render, ["skin_render.js"], f"var SKIN_PATCH_NAMES = {json.dumps([x['name'] for x in pats])};\n")
+    knob_pre = ""
+    if knob_layout:
+        knob_pre = f"var KNOB_LAYOUT = {json.dumps(knob_layout)};\n"
+        if not skin_params.RELEASE:
+            knob_pre += f"var KNOB_DIR_BUILT = {json.dumps(str(Path(INSTALL_DIR_BUILT) / INSTALL_SUBDIR) + '/')};\n"
+    bundle(render, ["skin_render.js", "knob_skin.js"], f"var SKIN_PATCH_NAMES = {json.dumps([x['name'] for x in pats])};\n" + knob_pre)
     p = Patch(name, INSTRUMENT, (1290, 169))
     p.banks = banks  # stored in the device file: Live loads them with the device
 
@@ -461,6 +471,10 @@ def build_skin():
             n += 1
             box(by[sk], x, y, 30 + (n % 40) * 64, 400 + (n // 40) * 200 + (n % 2) * 60, 1)
         n += 1
+    # knob skin: the hidden Patch 2..8 (encoders 2-8 of the Patches bank), at Patch's place
+    for k in [f"Patch{n}" for n in range(2, 9)]:
+        box(by[k], 8 + 56, 20, 30 + (n % 40) * 64, 400 + (n // 40) * 200 + (n % 2) * 60, 1)
+        n += 1
     # right column, below the device buttons: slot picker A–D (one lit) and the
     # selected slot's Play (B–D; none for A)
     for s, L in enumerate("ABCD"):
@@ -485,6 +499,7 @@ def build_skin():
         p.message(bid, msg, [950 + n * 90, 400, 80, 22], [1170, 44 + n * 24, 110, 20])
         p.wire(bid, 0, "js", 0)
         p.comment(bid + "_c", label, [950 + n * 90, 425, 80, 20])
+    p.images = knob_layout["files"] if knob_layout else []
     p.deps = [script, render]
     return p
 
@@ -499,10 +514,11 @@ def build_release(version):
     skin_params.RELEASE = True
     p = build_skin()
     p.write()
-    files = [f"{p.title}.amxd"] + p.deps
+    files = [f"{p.title}.amxd"] + p.deps + p.images
     home = str(Path.home())
-    for f in files:
+    for f in [f"{p.title}.amxd"] + p.deps:
         assert home.encode() not in (OUT / f).read_bytes(), f"{f} contains {home}"
+    assert p.images, "release without the knob pictures: the NodalRed2x skin wasn't found"
     dist = ROOT / "dist"
     dist.mkdir(exist_ok=True)
     z = dist / f"NodalRedPush-{version}.zip"
@@ -535,7 +551,7 @@ def main():
         dst = Path(a.install).expanduser() / INSTALL_SUBDIR
         dst.mkdir(parents=True, exist_ok=True)
         for p in patches:
-            for f in [f"{p.title}.amxd"] + p.deps:
+            for f in [f"{p.title}.amxd"] + p.deps + getattr(p, "images", []):
                 shutil.copy(OUT / f, dst / f)
         print("installed into", dst)
 

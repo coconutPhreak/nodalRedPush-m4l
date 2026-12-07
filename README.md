@@ -5,23 +5,27 @@
 NodalRedPush is a Max for Live instrument for Ableton Live 13 and Push 3. It
 runs [gearmulator](https://github.com/dsp56300/gearmulator)'s Nodal Red 2X, an
 emulation of the Nord Lead 2X, and lays the whole synth out on Push: every
-knob on an encoder, every switch on a button, a live picture of the sound on
-the screen, all four slots, and your patches.
+knob on an encoder, every switch on a button, the plugin's own knobs on the
+screen, all four slots, and your patches.
 
 ## Features
 
 - **The whole panel on Push.** 12 banks follow the synth's own sections:
-  Oscillators, Filter, both envelopes (together in one bank), Mod Env, both LFOs and the arpeggiator,
+  Oscillators, Filter (with its envelope), Amp Envelope, Mod Env, both LFOs and the arpeggiator,
   Voice, Keyboard, Pressure / Pedal, Triggers and Output. Switches such as Osc
   Sync, Ring Mod, Distortion and Unison sit on the buttons above the screen.
   Push's own bank row and jog wheel move between banks.
 - **Section pads.** The top two rows of pads jump straight to a section, one
   pad each, with the current section lit, and the last four pick the slot. The
   other six rows keep playing notes.
-- **See the sound.** Each bank draws what you're shaping, in your track's
-  colour: the two oscillator waves (sync, FM and pulse width included), the
-  filter curve with its resonance peak, the envelopes, the LFO wave and the
-  arp pattern. Touch an encoder and its part lights up.
+- **The plugin's own knobs on Push.** Each bank shows the Nodal Red 2X
+  panel across the screen: every encoder as the plugin's knob, turning with
+  its value on its own printed scale, its value above and its name on a blue
+  label. Choices like Filt Type show all their options with the selected one
+  lit, and switches show an LED. Touch an encoder and it lights up in your
+  track's colour. (Built from the plugin's *nr2xAnalogFace* skin; without the
+  pictures, each bank draws what you're shaping instead: the oscillator
+  waves, the filter curve, the envelopes and the LFO wave.)
 - **Four slots.** Edit slots A to D, each with its own settings. Button 7 on
   any bank steps through the slots, and a letter on the screen shows which one
   you're editing. Turn on **Play** for B, C or D to layer it with A, or split
@@ -29,8 +33,8 @@ the screen, all four slots, and your patches.
 - **Morph.** One button turns every encoder into its knob's morph amount, the
   Nord Lead's way of moving many knobs at once from the mod wheel or a
   trigger.
-- **Patches.** Browse your user patches in a large list on Push and load one
-  into any slot. **Init** gives you a clean starting sound. **Save** keeps
+- **Patches.** Browse your user patches on a red LED display, Nord style,
+  with any encoder, and load one into any slot. **Init** gives you a clean starting sound. **Save** keeps
   what you've made as a new patch, and patches you save in the plugin show up
   on their own.
 - **Everything is a Live parameter.** Automate any control, map it, and save
@@ -83,8 +87,8 @@ into it. The row under the screen lists the banks.
 |---|---|---|
 | Patches | Patch (scroll the list) | Load, Init, Save, Slot A–D |
 | Oscillators | Osc1 Wave, Osc2 Wave, Osc2 Pitch, Osc2 Fine, FM Amount, Pulse Width, Osc Mix | Osc Sync, Ring Mod, Osc2 KbdTrk |
-| Filter | Cutoff, Resonance, Filt Type, F Amount, Key Track | Velocity, Distortion |
-| Envelopes | Filter env Attack, Decay, Sustain, Release; amp env Attack, Decay, Sustain, Release | |
+| Filter | Cutoff, Resonance, Filt Type, F Amount, filter env Attack, Decay, Sustain, Release | Velocity, Distortion, Key Track (each press steps Off → 1/3 → 2/3 → Full; the screen shows the new setting) |
+| Amp Envelope | Attack, Decay, Sustain, Release | |
 | Mod Env | Attack, Decay, Amount, Dest | |
 | LFO 1 | Rate, Clock, Amount, Wave, Dest | LFO1 Sync |
 | LFO 2 / Arp | Rate, Clock, Dest, Arp Range | LFO2 Sync |
@@ -111,7 +115,7 @@ Push's bank row.
 
 | Pad | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
 |---|---|---|---|---|---|---|---|---|
-| **Row 1** (top) | Patches | Oscillators | Filter | Envelopes | Mod Env | LFO 1 | LFO 2 / Arp | Voice |
+| **Row 1** (top) | Patches | Oscillators | Filter | Amp Envelope | Mod Env | LFO 1 | LFO 2 / Arp | Voice |
 | **Row 2** | Keyboard | Pressure / Pedal | Triggers | Output | Slot A | Slot B | Slot C | Slot D |
 
 A pad puts its section's encoders, buttons and screen picture into the bank
@@ -127,8 +131,9 @@ another device, switch NodalRedPush off, or switch Push's pads to Session or a
 sequencer layout. If you're holding a top-row pad when you go in, the device
 waits for you to let go, so the note doesn't hang.
 
-**Patches.** Turn encoder 1 to pick a patch, then press **Load** to load it
-into the current slot. **Init** loads a plain starting patch. **Save** stores
+**Patches.** Turn any encoder to pick a patch, then press **Load** (upper
+button 4) to load it into the current slot. **Init** (button 3) loads a plain
+starting patch. **Save** (button 2) stores
 the current slot as a new patch named *Push 001*, *Push 002* and so on, in
 `~/Documents/The Usual Suspects/NodalRed2x/NodalRedPush Patches`. Rename them
 in Finder if you like. To see them in the plugin too, add that folder to the

@@ -53,6 +53,7 @@ function rawOf(p, n) { return Math.round(n * (p.max - p.min)) + p.min; }
 function liveToRaw(p) {
 	var v = values[p.key];
 	if (p.role === "tog") return v ? 1 : 0;
+	if (p.role === "step") return null;   // pv steps its menu instead
 	if (p.role === "play") return v ? 0 : p.own;  // on: MIDI channel 1 (raw 0), off: the slot's own (B 2, C 3, D 4)
 	if (p.role === "on") return v ? 1 + (values[p.mate] || 0) : 0;
 	if (p.role === "div") return values[p.mate] ? 1 + v : null;
@@ -61,7 +62,7 @@ function liveToRaw(p) {
 	return v - p.off;
 }
 function rawToLive(p, raw) {
-	if (p.role === "on" || p.role === "tog") return raw > 0 ? 1 : 0;
+	if (p.role === "on" || p.role === "tog" || p.role === "step") return raw > 0 ? 1 : 0;
 	if (p.role === "play") return raw === 0 ? 1 : 0;
 	if (p.role === "div") return raw > 0 ? raw - 1 : null; // off: keep the division
 	if (p.order) { var k = p.order.indexOf(raw); return k < 0 ? null : k; }
@@ -79,18 +80,56 @@ function pv(key, v) {
 	if (!p) return;
 	v = Math.round(v);
 	if (values[key] === v) return;
+	var old = values[key];
 	values[key] = v;
 	if (p.role === "morph") { setMorph(v > 0); return; }
-	if (p.role === "patch") {                                     // picks; Load loads
-		if (v > PATCHES.length && PATCHES.length) { setParam(key, PATCHES.length); return; } // the range is wider than the list
+	if (p.role === "patch" || p.role === "patchalt") {            // picks; Load loads (any encoder on the Patches bank)
+		v = patchTurn(old, v);
+		if (v > PATCHES.length && PATCHES.length) v = PATCHES.length; // the range is wider than the list
+		setParam("Patch", v);                                       // and Patch 2..8 with it
 		screenDirty(); return;
 	}
 	if (p.role === "load") { if (v > 0) loadPatch(patchIndex()); return; }
 	if (p.role === "init") { if (v > 0) loadInit(p); return; }
 	if (p.role === "save") { if (v > 0) startSave(); return; }
 	if (p.role === "slot") { pickSlot(p.slot, v > 0); return; }
+	if (p.role === "step") { stepPress(p, v); return; }
 	var raw = liveToRaw(p);
 	if (raw !== null && raw !== undefined) { rawByIdx[p.idx] = raw; outlet(OUT_VST, p.idx, toNorm(p, raw)); }
+	screenDirty();
+}
+
+// The patch encoders, slowed down: the Patch range is 1..512 (the list can grow
+// while the device runs) and Push sweeps a whole range at one speed, so a small
+// turn jumped several patches. The move since the value the device last set is
+// added up and one patch goes by per PATCH_TICKS of it; all eight Patch
+// parameters are then set to the patch picked, so the next move counts from
+// there. A first value (the Set loading) is taken as it is.
+var PATCH_TICKS = 10, patchAcc = 0;  // 4 was still too fast on Push
+function patchTurn(old, v) {
+	if (old === undefined) { patchAcc = 0; return v; }
+	patchAcc += v - old;
+	var steps = patchAcc > 0 ? Math.floor(patchAcc / PATCH_TICKS) : Math.ceil(patchAcc / PATCH_TICKS);
+	patchAcc -= steps * PATCH_TICKS;
+	var n = old + steps;
+	if (PATCHES.length && n > PATCHES.length) { n = PATCHES.length; patchAcc = 0; }
+	if (n < 1) { n = 1; patchAcc = 0; }
+	return n;
+}
+
+// A step button (Key Track): Push toggles it on each press, either way means
+// "next value". Its menu (p.mate) moves on and goes to the plugin; the button
+// is set back to lit-unless-first, and the screen shows the new value briefly.
+var toast = "", toastTask = new Task(function () { toast = ""; screenDirty(); }, this);
+function stepPress(p, v) {
+	var m = byKey[p.mate], n = ((values[p.mate] || 0) + 1) % m.items.length;
+	setParam(p.mate, n);
+	var raw = liveToRaw(m);
+	rawByIdx[m.idx] = raw; outlet(OUT_VST, m.idx, toNorm(m, raw));
+	var on = n > 0 ? 1 : 0;
+	if (on !== v) setParam(p.key, on);
+	toast = (p.short || p.live) + " " + m.items[n];
+	toastTask.cancel(); toastTask.schedule(1500);
 	screenDirty();
 }
 
@@ -182,6 +221,7 @@ function setParam(key, v) {
 	values[key] = v;
 	var o = P.getnamed(byKey[key].varname);
 	if (o) o.message("set", v);
+	if (key === "Patch") for (var n = 2; n <= 8; n++) if (byKey["Patch" + n] && values["Patch" + n] !== v) setParam("Patch" + n, v);
 }
 function pickSlot(s, on) {
 	if (!on) { if (s === slot) pickSlot((s + 1) % 4, true); return; }
@@ -210,7 +250,7 @@ function showSlot() {
 // the selected slot's key for a slot A key (globals: the key itself)
 function sk(key) { var p = byKey[key]; return p && p.sib && p.sib[slot] ? p.sib[slot] : key; }
 
-// ---------- patches (M3): Patches bank, encoder 1 picks (a number 1..N), upper button 2 loads ----------
+// ---------- patches (M3): Patches bank, encoder 1 picks (a number 1..N), upper button 4 loads ----------
 // A user patch (from the plugin's User_Bank.syx) is a single dump
 // F0 33 dev 04 <bank> <prog> … F7. Bytes 4–5 become 00 <slot> (edit buffer of
 // the selected slot) and it goes to the plugin as a sysexevent. Its parameters
@@ -222,7 +262,7 @@ function sk(key) { var p = byKey[key]; return p && p.sib && p.sib[slot] ? p.sib[
 function hexBytes(hex) { var b = []; for (var k = 0; k < hex.length; k += 2) b.push(parseInt(hex.substr(k, 2), 16)); return b; }
 var PATCHES = SKIN_PATCHES.map(function (p) { return { name: p.name, bytes: hexBytes(p.hex) }; });
 var patchesRead = false, savedCount = -1;
-// Save (Patches upper button 4): read the slot back from the plugin, then
+// Save (Patches upper button 2): read the slot back from the plugin, then
 // write it as the next "Push NNN" (user_patches.js) and select it in the list
 var saveTask = new Task(function () {
 	var bytes = encodeDump(slot, function (i) { return rawByIdx[i] === undefined ? 0 : rawByIdx[i]; });
@@ -283,7 +323,9 @@ var VIEW_PATCHES = {
 	EncodersShowLabel: [0, 0, 0, 0, 0, 0, 0, 0]
 };
 function onPatchesBank() { var bk = SKIN_BANKS[shownBank()]; return !!bk && bk.name === "Patches"; }
-function viewWantHook() { return onPatchesBank() ? VIEW_PATCHES : VIEW_WANT; }
+// knob skin: Push's encoder names and values are hidden on every
+// bank; the screen draws them on the knob panel (js/knob_skin.js)
+function viewWantHook() { return VIEW_PATCHES; }
 function patchIndex() { return values.Patch === undefined ? 0 : values.Patch - 1; } // Patch shows 1..N
 function loadPatch(i) {
 	var pt = PATCHES[i];
@@ -444,13 +486,50 @@ var SCENES = {
 	"Oscillators": ["osc", [["O1Waveform", 1], ["O2Waveform", 1], ["O2Pitch", 60], ["O2PitchFine", 64], ["FmDepth", 0],
 		["PW", 0], ["Mix", 64], ["Sync", 0]]],
 	"Filter": ["filter", [["Cutoff", 80], ["Resonance", 30], ["FilterType", 1]]],
-	"Envelopes": ["adsr2", [["FilterEnvA", 0], ["FilterEnvD", 60], ["FilterEnvS", 60], ["FilterEnvR", 40],
-		["AmpEnvA", 0], ["AmpEnvD", 60], ["AmpEnvS", 100], ["AmpEnvR", 40]]],
+	"Amp Envelope": ["adsr", [["AmpEnvA", 0], ["AmpEnvD", 60], ["AmpEnvS", 100], ["AmpEnvR", 40]]],
 	"Mod Env": ["modenv", [["ModEnvA", 0], ["ModEnvD", 60], ["ModEnvLevel", 96]]],
 	"LFO 1": ["lfo", [["Lfo1Rate", 60], ["PerfLfo1SyncA_div", 3], ["Lfo1Level", 80], ["Lfo1Waveform", 2], ["PerfLfo1SyncA_on", 0]]],
 	"LFO 2 / Arp": ["lfo2", [["Lfo2Rate", 60], ["PerfLfo2SyncA_div", 3], ["Lfo2Dest", 3], ["ArpRange", 0], ["PerfLfo2SyncA_on", 0]]]
 };
 
+// knob skin: per encoder "t a b" (see js/knob_skin.js). Lists of up
+// to 6 values and switches as LEDs, everything else as a knob frame 0–127 on
+// the parameter's own scale ring from the skin (0: the plain ring).
+var LED_MAX = 6;
+function knobArgs(bk, hi) {
+	var out = [hi];
+	var src = bk && bk.name !== "Patches" ? (morphOn && bk.morphKeys ? bk.morphKeys : bk.encKeys) : [];
+	for (var s = 0; s < 8; s++) {
+		var key = src[s], k2 = key && byKey[key] ? sk(key) : null, p = k2 && byKey[k2], v = p ? values[k2] : undefined;
+		if (!p) { out.push(0, 0, 0); continue; }
+		var ring = typeof KNOB_LAYOUT !== "undefined" && KNOB_LAYOUT.beds[key] ? KNOB_LAYOUT.beds[key] : 0;
+		if (p.role === "tog" || p.role === "on" || p.role === "play") { out.push(2, 1, v ? 1 : 0); continue; }
+		if (p.items && p.items.length <= LED_MAX) { out.push(2, p.items.length, v === undefined ? -1 : v | 0); continue; }
+		var n = v === undefined ? 0.5 : p.items ? v / Math.max(1, p.items.length - 1) : toNorm(p, v - p.off);
+		out.push(1, Math.round(Math.max(0, Math.min(1, n)) * 127), ring);
+	}
+	return out;
+}
+// names, values and list items per encoder, for the knob panel:
+// columns joined by "|", each "name^value^item~item…" (separators taken out of the texts)
+function clean(t) { return String(t === undefined || t === null ? "" : t).replace(/[|^~]/g, "/"); }
+function shownValue(p, v) {
+	if (v === undefined) return "";
+	if (p.role === "tog" || p.role === "on" || p.role === "play") return v ? "On" : "Off";
+	if (p.items) return p.items[v] === undefined ? "" : p.items[v];
+	var n = Math.round(v * 100) / 100;
+	return p.off < 0 && n > 0 ? "+" + n : String(n);
+}
+function knobText(bk) {
+	var src = bk && bk.name !== "Patches" ? (morphOn && bk.morphKeys ? bk.morphKeys : bk.encKeys) : [], cols = [];
+	for (var s = 0; s < 8; s++) {
+		var key = src[s], k2 = key && byKey[key] ? sk(key) : null, p = k2 && byKey[k2];
+		if (!p) { cols.push(""); continue; }
+		var v = values[k2], items = p.items && p.items.length <= LED_MAX && !(p.role === "tog" || p.role === "on" || p.role === "play") ? p.items.map(clean).join("~") : "";
+		cols.push(clean(p.live) + "^" + clean(shownValue(p, v)) + "^" + items);
+	}
+	return cols.join("|");
+}
 function drawScreen(d) {
 	var bank = SKIN_BANKS[shownBank()] || null;
 	var tc = viewState.TrackColor;
@@ -465,5 +544,8 @@ function drawScreen(d) {
 		for (var i = 0; i < sc[1].length; i++) args.push(rv(sc[1][i][0], sc[1][i][1]));
 		d.message("scene", args.join(" ")); // one string: the renderer splits it
 	} else d.message("scene", "none -1");
+	d.message("knobs", knobArgs(bank, hi).join(" "));
+	d.message("ktext", knobText(bank));
+	d.message("toast", toast);
 	d.message("bang");
 }

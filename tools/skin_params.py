@@ -81,6 +81,11 @@ VST_NAME = {"PerfLfo1SyncA": "LFO 1 Sync A", "PerfLfo2SyncA": "LFO 2 Sync A"}
 # Sync on sends 1 + division, off sends 0.
 # "<name>/tog": a value the plugin's panel shows as one on/off LED (Auto, range
 # 0–4): a bank button, On sends 1, any value above 0 shows On.
+# "<name>/step": a menu with more than two values on a bank button (Filter Key
+# Track): each press steps to the next value (round to the first), the button
+# is lit while the value isn't the first. The menu itself stays a Live
+# parameter (STEP_VALUE names it) on the device panel, in no bank.
+STEP_VALUE = {"FilterKeytrack": "KeyTrk Val"}
 SYNC_DIVS = ["2/1", "1/1", "1/2", "1/4", "1/8", "1/8.", "1/16"]
 # shown value = raw + offset (bipolar knobs)
 OFFSET = {"O2Pitch": -60, "O2PitchFine": -64, "Mix": -64, "ModEnvLevel": -64}
@@ -127,13 +132,13 @@ BANKS = [
                      ("O2PitchFine", "Osc2 Fine"), ("FmDepth", "FM Amount"), ("PW", "Pulse Width"),
                      ("Mix", "Osc Mix")],
                     [("Sync", "Osc Sync"), ("RingMod", "Ring Mod"), ("O2Keytrack", "Osc2 KbdTrk")]),
+    # the filter with its envelope on 5–8; Key Track (4 values) steps on button 4
     ("Filter", [("Cutoff", "Cutoff"), ("Resonance", "Resonance"), ("FilterType", "Filt Type"),
-                ("FilterEnvAmount", "F Amount"), ("FilterKeytrack", "Key Track")],
-               [("FilterVelocity", "Velocity"), ("Distortion", "Distortion")]),
-    # both envelopes in one bank: encoders 1–4 filter env, 5–8 amp env
-    ("Envelopes", [("FilterEnvA", "F Attack"), ("FilterEnvD", "F Decay"), ("FilterEnvS", "F Sustain"),
-                   ("FilterEnvR", "F Release"), ("AmpEnvA", "A Attack"), ("AmpEnvD", "A Decay"),
-                   ("AmpEnvS", "A Sustain"), ("AmpEnvR", "A Release")], []),
+                ("FilterEnvAmount", "F Amount"), ("FilterEnvA", "F Attack"), ("FilterEnvD", "F Decay"),
+                ("FilterEnvS", "F Sustain"), ("FilterEnvR", "F Release")],
+               [("FilterVelocity", "Velocity"), ("Distortion", "Distortion"), ("FilterKeytrack/step", "Key Track")]),
+    ("Amp Envelope", [("AmpEnvA", "A Attack"), ("AmpEnvD", "A Decay"), ("AmpEnvS", "A Sustain"),
+                      ("AmpEnvR", "A Release")], []),
     ("Mod Env", [("ModEnvA", "MEnv Attack"), ("ModEnvD", "MEnv Decay"), ("ModEnvLevel", "MEnv Amount"),
                  ("ModEnvDest", "MEnv Dest")], []),
     ("LFO 1", [("Lfo1Rate", "LFO1 Rate"), ("PerfLfo1SyncA/div", "LFO1 Clock"), ("Lfo1Level", "LFO1 Amount"),
@@ -283,6 +288,8 @@ def load():
              "min": m["min"], "max": m["max"], "off": OFFSET.get(base, 0)}
         if role == "tog":  # on/off LED on the panel though the value range is wider: on = 1
             p["role"], p["items"] = role, OFF_ON
+        elif role == "step":  # a bank button stepping through the menu `mate` (see STEP_VALUE)
+            p["role"], p["items"], p["mate"] = role, OFF_ON, base
         elif role:  # LFO clock sync, see SYNC_DIVS
             assert m["max"] - m["min"] == len(SYNC_DIVS), base
             p["role"], p["mate"] = role, base + ("_div" if role == "on" else "_on")
@@ -297,7 +304,7 @@ def load():
         byname[live] = p
         return p
 
-    # Patches bank (first): encoder 1 picks a patch, upper button 2 "Load" loads it into slot A
+    # Patches bank (first): encoder 1 picks a patch, upper button 4 "Load" loads it into the selected slot
     pats = patches()
     if True:  # always: the device reads the user bank while it runs, even if the build machine has none
         # a number 1..N, not a menu: Push draws a menu's names as a horizontal list, which
@@ -305,16 +312,21 @@ def load():
         # range 1..PATCH_MAX: the device reads the user bank while it runs, so the list can grow
         params.append({"key": "Patch", "live": "Patch", "varname": "p_Patch", "idx": None, "min": 0,
                        "max": max(PATCH_MAX, len(pats)) - 1, "off": 1, "role": "patch"})
+        # knob skin: encoders 2-8 turn the patch too. A Push bank maps each
+        # encoder to its own parameter, so "Patch 2".."Patch 8" follow Patch (skin_main.js)
+        for n in range(2, 9):
+            params.append({"key": f"Patch{n}", "live": f"Patch {n}", "varname": f"p_Patch{n}", "idx": None, "min": 0,
+                           "max": max(PATCH_MAX, len(pats)) - 1, "off": 1, "role": "patchalt"})
         params.append({"key": "Load", "live": "Load", "varname": "p_Load", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "load"})
         # upper button 3 "Init" loads the device's own copy of an init patch (INIT_PATCH_FILE)
         params.append({"key": "Init", "live": "Init", "varname": "p_Init", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "init", "hex": init_patch()})
-        # upper button 4 "Save" saves the selected slot as a new patch (SAVE_DIR)
+        # upper button 2 "Save" saves the selected slot as a new patch (SAVE_DIR)
         params.append({"key": "Save", "live": "Save", "varname": "p_Save", "idx": None, "min": 0, "max": 1,
                        "off": 0, "items": OFF_ON, "role": "save"})
-        banks.append({"name": "Patches", "keys": ["Patch", "Load", "Init", "Save"], "items": ["Patch"],
-                      "buttons": ["-", "Load", "Init", "Save"] + ["Slot_" + L for L in SLOTS], "morph": None})
+        banks.append({"name": "Patches", "keys": ["Patch", "Load", "Init", "Save"], "items": ["Patch"] + [f"Patch{n}" for n in range(2, 9)],
+                      "buttons": ["-", "Save", "Init", "Load"] + ["Slot_" + L for L in SLOTS], "morph": None})
     for s, L in enumerate(SLOTS):
         params.append({"key": "Slot_" + L, "live": SLOT_BUTTON + L, "varname": "p_Slot_" + L, "idx": None,
                        "min": 0, "max": 1, "off": 0, "items": OFF_ON, "role": "slot", "slot": s})
@@ -344,6 +356,8 @@ def load():
             p = add(*it)
             assert len(p.get("items") or []) == 2, f"{it[0]}: a bank button needs exactly two values"
             keys.append(p["key"]); btn.append(p["key"])
+            if p.get("role") == "step":  # its menu: on the device panel, in no bank
+                keys.append(add(p["mate"], STEP_VALUE[p["mate"]])["key"])
         has_morph = any(n != "-" for n in morph)
         btn = (btn + ["-"] * 8)[:8]
         assert btn[6] == "-", f"{bname}: upper button 7 is the slot button"
